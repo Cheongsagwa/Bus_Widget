@@ -1,5 +1,7 @@
 package com.cheon.ccbuswidget.feature.stopdetail
 //화면 상태, 데이터 로딩, 화면 전환
+import com.cheon.ccbuswidget.ui.Haptics
+import com.cheon.ccbuswidget.ui.rememberHaptic
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -609,7 +611,10 @@ internal fun MapScreen(
                         rows = rows,
                         isFavorite = favorite,
                         onRefresh = { scope.launch { loadStop(fresh = true) } },
-                        onToggleFavorite = { favorite = WidgetStore.toggleFavorite(context, stop) },
+                        onToggleFavorite = {
+                            favorite = WidgetStore.toggleFavorite(context, stop)
+                            Haptics.perform(context, if (favorite) Haptics.Kind.On else Haptics.Kind.Off)
+                        },
                         onRouteClick = { row -> openRoute(row.routeId, row.routeNo, row.routeType) },
                         onMinimizedChange = { sheetMinimized = it }
                     )
@@ -640,6 +645,7 @@ internal fun MapScreen(
                             favoriteRoute = WidgetStore.toggleFavoriteRoute(
                                 context, r.routeId, r.routeNo, r.routeType
                             )
+                            Haptics.perform(context, if (favoriteRoute) Haptics.Kind.On else Haptics.Kind.Off)
                         },
                         onStopClick = { rs ->
                             openStop(BusStop(rs.nodeId, rs.nodeName, rs.nodeNo, rs.lat, rs.lng))

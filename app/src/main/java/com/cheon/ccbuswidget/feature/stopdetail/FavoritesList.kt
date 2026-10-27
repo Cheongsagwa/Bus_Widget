@@ -168,8 +168,9 @@ internal fun FavoritesList(
                         val route = item.route
                         val saved = listOfNotNull(route.startNode, route.endNode).takeIf { it.size == 2 }
                             ?.joinToString(" → ")
+                        // 저장된 기점·종점은 노선 개편 뒤 낡을 수 있어 먼저 보여 주고 최신 값으로 바꾼다
                         LaunchedEffect(route.routeId, apiKey, cityCode) {
-                            if (saved == null && apiKey.isNotBlank() && !endpoints.containsKey(route.routeId)) {
+                            if (apiKey.isNotBlank() && !endpoints.containsKey(route.routeId)) {
                                 val detail = favoriteInfoOrNull { TagoApi.routeDetail(apiKey, cityCode, route.routeId) }
                                 endpoints[route.routeId] = listOfNotNull(detail?.startNode, detail?.endNode)
                                     .takeIf { it.size == 2 }?.joinToString(" → ").orEmpty()
@@ -183,7 +184,7 @@ internal fun FavoritesList(
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 RouteTypeChip(RouteKind.of(route.routeNo, route.routeType),
                                     modifier = Modifier.requiredSize(34.dp, 18.dp))
-                                Text((saved ?: endpoints[route.routeId]).orEmpty().ifBlank { "기점·종점 정보 없음" },
+                                Text((endpoints[route.routeId]?.ifBlank { null } ?: saved).orEmpty().ifBlank { "기점·종점 정보 없음" },
                                     fontSize = 14.sp, lineHeight = 17.sp, color = colorResource(R.color.search_secondary),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }

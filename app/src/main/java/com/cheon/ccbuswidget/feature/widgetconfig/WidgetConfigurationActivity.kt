@@ -73,7 +73,7 @@ class WidgetConfigurationActivity : ComponentActivity() {
                     appWidgetId = appWidgetId,
                     onBack = { finish() },
                     onSaved = {
-                        BusWidgetProvider.requestRefresh(this, appWidgetId)
+                        BusWidgetProvider.requestRefresh(this, appWidgetId, restart = true)
                         setResult(
                             RESULT_OK,
                             Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)

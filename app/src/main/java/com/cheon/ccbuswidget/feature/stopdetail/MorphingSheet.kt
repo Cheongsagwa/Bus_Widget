@@ -1,5 +1,7 @@
 package com.cheon.ccbuswidget.feature.stopdetail
 
+import com.cheon.ccbuswidget.ui.Haptics
+import com.cheon.ccbuswidget.ui.rememberHaptic
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
@@ -117,7 +119,11 @@ internal fun MorphingSheet(
     var minimizeStart by remember { mutableFloatStateOf(0f) }
     val latestOnMinimizedChange by rememberUpdatedState(onMinimizedChange)
     val minimizeSpec = remember { tween<Float>(Tokens.Motion.medium, easing = Tokens.Motion.easing) }
+    val buzz = rememberHaptic()
+    /** 처음 나타날 때는 울리지 않는다 — 펼치기 · 접기로 바뀔 때만 */
+    var settledOnce by remember { mutableStateOf(false) }
     LaunchedEffect(expanded) {
+        if (settledOnce) buzz(Haptics.Kind.Snap) else settledOnce = true
         // 밖에서 펼치라고 하면 축소창도 풀어 준다
         if (expanded && minimize.value > 0f) {
             minimize.snapTo(0f)
@@ -178,6 +184,7 @@ internal fun MorphingSheet(
                             if (m > 0f) {
                                 // 축소창을 누르면 기본 시트로 돌아온다
                                 latestOnMinimizedChange(false)
+                                buzz(Haptics.Kind.Snap)
                                 scope.launch { minimize.animateTo(0f, minimizeSpec) }
                             } else {
                                 onExpandedChange(!expanded)
@@ -201,6 +208,7 @@ internal fun MorphingSheet(
                                     draggedMinimize = null
                                     if (onDismiss != null && (pullPx > dismissPx || velocity > 600f)) {
                                         val gone = with(density) { (baseHeight + nav).toPx() }
+                                        buzz(Haptics.Kind.Snap)
                                         animate(pullPx, gone, animationSpec = release) { v, _ -> pullPx = v }
                                         onDismiss()
                                     } else {
@@ -222,6 +230,7 @@ internal fun MorphingSheet(
                                     minimize.snapTo(end)
                                     draggedMinimize = null
                                     latestOnMinimizedChange(toMin)
+                                    if (toMin != (minimizeStart >= 0.5f)) buzz(Haptics.Kind.Snap)
                                     minimize.animateTo(if (toMin) 1f else 0f, minimizeSpec)
                                 } else {
                                     draggedMinimize = null

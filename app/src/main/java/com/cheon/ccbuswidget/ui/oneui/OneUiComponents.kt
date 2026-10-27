@@ -1,5 +1,7 @@
 package com.cheon.ccbuswidget.ui.oneui
 // 설정 · 계정 화면용 One UI 스타일 부품 (앱 지도 화면과 같은 색 · 버튼 · 아이콘을 쓴다)
+import com.cheon.ccbuswidget.ui.Haptics
+import com.cheon.ccbuswidget.ui.rememberHaptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -193,12 +195,18 @@ fun OneUiRow(
     titleColor: Color = colorResource(R.color.glass_on_surface),
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
+    /** 누를 때 울릴 햅틱 (null = 직접 울림) */
+    haptic: Haptics.Kind? = Haptics.Kind.Tap,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val buzz = rememberHaptic()
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = OneUi.rowMinHeight)
-            .then(if (onClick != null) Modifier.clickable(enabled = enabled) { onClick() } else Modifier)
+            .then(if (onClick != null) Modifier.clickable(enabled = enabled) {
+                haptic?.let(buzz)
+                onClick()
+            } else Modifier)
             .padding(horizontal = OneUi.rowPaddingH, vertical = OneUi.rowPaddingV)
             .alpha(if (enabled) 1f else 0.4f),
         verticalAlignment = Alignment.CenterVertically
@@ -297,12 +305,16 @@ fun OneUiButton(
     color: Color = colorResource(R.color.app_accent),
     contentColor: Color = Color.White
 ) {
+    val buzz = rememberHaptic()
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp)
             .height(52.dp)
             .clip(RoundedCornerShape(26.dp))
             .background(if (filled) color else colorResource(R.color.expanded_button))
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(enabled = enabled) {
+                buzz(Haptics.Kind.Tap)
+                onClick()
+            }
             .alpha(if (enabled) 1f else 0.5f),
         contentAlignment = Alignment.Center
     ) {
@@ -332,14 +344,20 @@ fun OneUiFootnote(text: String) {
 @Composable
 fun OneUiSwitchRow(title: String, summary: String? = null, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val accent = colorResource(R.color.app_accent)
+    val buzz = rememberHaptic()
+    val change: (Boolean) -> Unit = { on ->
+        buzz(if (on) Haptics.Kind.On else Haptics.Kind.Off)
+        onCheckedChange(on)
+    }
     OneUiRow(
         title = title,
         summary = summary,
-        onClick = { onCheckedChange(!checked) },
+        onClick = { change(!checked) },
+        haptic = null,
         trailing = {
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = change,
                 colors = SwitchDefaults.colors(
                     checkedTrackColor = accent,
                     checkedThumbColor = Color.White,
@@ -363,6 +381,12 @@ fun OneUiSliderRow(
     onValueChange: (Float) -> Unit
 ) {
     val accent = colorResource(R.color.app_accent)
+    val buzz = rememberHaptic()
+    // 칸이 있는 슬라이더는 한 칸 넘어갈 때마다 '톡'
+    val stepOf: (Float) -> Int = { v ->
+        if (steps <= 0) 0
+        else kotlin.math.round((v - range.start) / (range.endInclusive - range.start) * (steps + 1)).toInt()
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = OneUi.rowPaddingH, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, modifier = Modifier.weight(1f), fontSize = OneUi.rowTitle,
@@ -375,7 +399,10 @@ fun OneUiSliderRow(
         }
         Slider(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = { v ->
+                if (steps > 0 && stepOf(v) != stepOf(value)) buzz(Haptics.Kind.Tick)
+                onValueChange(v)
+            },
             valueRange = range,
             steps = steps,
             colors = SliderDefaults.colors(
@@ -392,10 +419,14 @@ fun OneUiSliderRow(
 /** 고를 수 있는 알약 (노선 번호 고르기 등). 고르면 [selectedColor] 로 채운다 */
 @Composable
 fun OneUiChip(text: String, selected: Boolean, selectedColor: Color, onClick: () -> Unit) {
+    val buzz = rememberHaptic()
     Box(
         Modifier.clip(RoundedCornerShape(20.dp))
             .background(if (selected) selectedColor else colorResource(R.color.expanded_surface))
-            .clickable { onClick() }
+            .clickable {
+                buzz(Haptics.Kind.Tick)
+                onClick()
+            }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {

@@ -118,10 +118,14 @@ object TagoApi {
         lng: Double
     ): List<BusStop> = withContext(Dispatchers.IO) {
         stopIndex?.second?.let { all ->
+            // 위도 · 경도 차이로 반경 밖 정류장을 먼저 걸러 내고(덧셈 · 비교뿐), 남은 것만 정확한 거리를 잰다
+            val dLat = 500.0 / 111_320.0
+            val dLng = dLat / Math.cos(Math.toRadians(lat)).coerceAtLeast(0.01)
             return@withContext all
                 .mapNotNull { s ->
                     val la = s.gpsLat ?: return@mapNotNull null
                     val ln = s.gpsLng ?: return@mapNotNull null
+                    if (Math.abs(la - lat) > dLat || Math.abs(ln - lng) > dLng) return@mapNotNull null
                     s to distanceMeters(lat, lng, la, ln)
                 }
                 .filter { it.second <= 500.0 }
@@ -195,6 +199,8 @@ object TagoApi {
             )
         }.filter { it.arrTimeSec >= 0 }
             .sortedBy { it.arrTimeSec }
+            // 춘천 노선은 시청 BIS 의 정류장별 도착 예정(10초마다 갱신)으로 더 정확하게 바꾼다
+            .let { ChuncheonBis.refine(nodeId, it, fresh) }
     }
 
     /** 노선이 지나는 정류소 전체 목록 (순번 순) */
@@ -355,12 +361,22 @@ object TagoApi {
 
     private fun normalize(text: String) = text.replace(" ", "").lowercase()
 
+    @Volatile private var nameCache: Pair<List<BusStop>, List<String>>? = null
+
+    /** [all] 의 정류장 이름을 검색용으로 정리한 목록 (같은 목록이면 다시 만들지 않는다) */
+    private fun normalizedNames(all: List<BusStop>): List<String> {
+        nameCache?.takeIf { it.first === all }?.let { return it.second }
+        return all.map { normalize(it.nodeName) }.also { nameCache = all to it }
+    }
+
     /** 서버 검색과 같은 '포함' 검색. 이름이 검색어와 같은 것 → 검색어로 시작하는 것 → 나머지 순 */
     private fun filterStops(all: List<BusStop>, keyword: String): List<BusStop> {
         val q = normalize(keyword)
         if (q.isEmpty()) return emptyList()
-        return all.asSequence()
-            .map { it to normalize(it.nodeName) }
+        // 정류장 이름 정리(공백 제거 · 소문자)는 목록당 한 번만 해 두고 글자를 칠 때마다 다시 쓴다
+        val names = normalizedNames(all)
+        return all.indices.asSequence()
+            .map { all[it] to names[it] }
             .filter { (_, name) -> name.contains(q) }
             .sortedWith(compareBy<Pair<BusStop, String>>({ (_, name) ->
                 when {

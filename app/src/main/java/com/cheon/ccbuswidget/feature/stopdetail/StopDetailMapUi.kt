@@ -1,5 +1,7 @@
 package com.cheon.ccbuswidget.feature.stopdetail
 //지도, 공용유리 UI
+import com.cheon.ccbuswidget.ui.Haptics
+import com.cheon.ccbuswidget.ui.rememberHaptic
 import android.content.Context
 import android.content.Intent
 import android.location.LocationManager
@@ -245,6 +247,7 @@ internal fun GlassIconButton(
     iconSize: Dp = Tokens.Glass.buttonIconSize,
     onClick: () -> Unit
 ) {
+    val buzz = rememberHaptic()
     GlassSurface(
         shape = CircleShape,
         tint = glassColor(),
@@ -252,7 +255,10 @@ internal fun GlassIconButton(
             .size(size)
             .glassShadow(CircleShape)
             .clip(CircleShape)
-            .clickable { onClick() }
+            .clickable {
+                buzz(Haptics.Kind.Tap)
+                onClick()
+            }
     ) {
         Icon(
             painter = painterResource(iconRes),
@@ -337,13 +343,17 @@ internal fun RoundFloatingButton(
     iconModifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val buzz = rememberHaptic()
     Box(
         modifier = modifier
             .size(Tokens.Glass.buttonSize)
             .glassShadow(CircleShape)
             .background(background, CircleShape)
             .clip(CircleShape)
-            .clickable { onClick() },
+            .clickable {
+                buzz(Haptics.Kind.Tap)
+                onClick()
+            },
         contentAlignment = Alignment.Center
     ) {
         Icon(

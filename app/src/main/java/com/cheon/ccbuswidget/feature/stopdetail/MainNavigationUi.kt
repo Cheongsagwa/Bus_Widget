@@ -1,5 +1,7 @@
 package com.cheon.ccbuswidget.feature.stopdetail
 
+import com.cheon.ccbuswidget.ui.Haptics
+import com.cheon.ccbuswidget.ui.rememberHaptic
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -101,8 +103,14 @@ private fun RowScope.ToolbarItem(label: String, icon: Int, selected: Boolean?, o
         label = "툴바 눌림"
     )
     val ripple = LocalIndication.current
-    val interaction = if (selected == null) Modifier.clickable(source, ripple, role = Role.Button, onClick = onClick)
-        else Modifier.selectable(selected, source, ripple, role = Role.Tab, onClick = onClick)
+    val buzz = rememberHaptic()
+    // 탭을 바꿀 때는 가벼운 '톡', 버튼은 또렷한 '탁'
+    val tap = {
+        buzz(if (selected == null) Haptics.Kind.Tap else Haptics.Kind.Tick)
+        onClick()
+    }
+    val interaction = if (selected == null) Modifier.clickable(source, ripple, role = Role.Button, onClick = tap)
+        else Modifier.selectable(selected, source, ripple, role = Role.Tab, onClick = tap)
     Column(Modifier.weight(1f).fillMaxHeight()
         .graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(RoundedCornerShape(Tokens.Toolbar.itemCorner)).then(interaction),
@@ -178,7 +186,11 @@ internal fun SingleActionBar(
  */
 @Composable
 private fun ActionBarOption(label: String, onClick: () -> Unit, modifier: Modifier) {
-    Box(modifier.fillMaxHeight().clickable(role = Role.Button, onClick = onClick),
+    val buzz = rememberHaptic()
+    Box(modifier.fillMaxHeight().clickable(role = Role.Button) {
+            buzz(Haptics.Kind.Tap)
+            onClick()
+        },
         contentAlignment = Alignment.Center) {
         Text(label, fontSize = Tokens.ActionBar.text, lineHeight = Tokens.ActionBar.text,
             fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
@@ -220,7 +232,11 @@ internal fun BoxScope.MainMenuPopup(
 
 @Composable
 private fun MenuItem(label: String, description: String, icon: Int, onClick: () -> Unit) {
-    Column(Modifier.width(54.dp).clickable(role = Role.Button, onClick = onClick),
+    val buzz = rememberHaptic()
+    Column(Modifier.width(54.dp).clickable(role = Role.Button) {
+            buzz(Haptics.Kind.Tap)
+            onClick()
+        },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(54.dp).background(colorResource(R.color.navigation_menu_button), CircleShape),
             contentAlignment = Alignment.Center) {

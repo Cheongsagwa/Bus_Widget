@@ -25,6 +25,8 @@ import com.cheon.ccbuswidget.ui.oneui.OneUiDivider
 import com.cheon.ccbuswidget.ui.oneui.OneUiGroupLabel
 import com.cheon.ccbuswidget.ui.oneui.OneUiRow
 import com.cheon.ccbuswidget.ui.oneui.OneUiScreen
+import com.cheon.ccbuswidget.ui.oneui.OneUiSwitchRow
+import com.cheon.ccbuswidget.ui.Haptics
 import com.cheon.ccbuswidget.ui.oneui.OneUiText
 import com.cheon.ccbuswidget.ui.oneui.OneUiTextField
 import com.cheon.ccbuswidget.ui.theme.CcBusTheme
@@ -48,6 +50,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
     var apiKey by remember { mutableStateOf(WidgetStore.getApiKey(context)) }
     var cityCode by remember { mutableStateOf(WidgetStore.getCityCode(context)) }
     var naverKey by remember { mutableStateOf(WidgetStore.getNaverKeyId(context)) }
+    var haptics by remember { mutableStateOf(Haptics.isEnabled(context)) }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
@@ -90,10 +93,25 @@ private fun SettingsScreen(onBack: () -> Unit) {
                 WidgetStore.setApiKey(context, apiKey)
                 WidgetStore.setNaverKeyId(context, naverKey)
                 WidgetStore.setCityCode(context, cityCode.trim().ifBlank { WidgetStore.DEFAULT_CITY_CODE })
-                BusWidgetProvider.requestRefresh(context)
+                BusWidgetProvider.requestRefresh(context, restart = true)
                 toast("저장했습니다")
             }
         )
+
+        OneUiGroupLabel("사용")
+        OneUiCard {
+            OneUiSwitchRow(
+                title = "진동 피드백",
+                summary = "버튼을 누르거나 창을 펼칠 때 짧게 진동합니다",
+                checked = haptics,
+                onCheckedChange = {
+                    Haptics.setEnabled(context, it)
+                    haptics = it
+                    // 켰을 때는 꺼져 있던 상태라 스위치가 울리지 않았으니, 켜졌다는 걸 한 번 느끼게 한다
+                    if (it) Haptics.perform(context, Haptics.Kind.On)
+                }
+            )
+        }
 
         OneUiGroupLabel("위젯")
         OneUiCard {

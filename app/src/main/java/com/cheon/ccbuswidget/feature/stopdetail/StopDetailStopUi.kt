@@ -1,5 +1,7 @@
 package com.cheon.ccbuswidget.feature.stopdetail
 //정류장 시트, 정류장 상세
+import com.cheon.ccbuswidget.ui.Haptics
+import com.cheon.ccbuswidget.ui.rememberHaptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -196,6 +198,7 @@ internal fun StopHeader(
     onRefresh: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
+    val buzz = rememberHaptic()
     // 이 정류장에 서는 노선의 유형만 칩으로 보여 준다 (지선 → 간선 → 마을 순)
     val kinds = remember(rows) {
         rows.map { RouteKind.of(it.routeNo, it.routeType) }
@@ -263,7 +266,10 @@ internal fun StopHeader(
                         modifier = Modifier
                             .size(Tokens.Header.iconSize)
                             .clip(CircleShape)
-                            .clickable(enabled = refreshAlpha > 0.5f) { onRefresh() }
+                            .clickable(enabled = refreshAlpha > 0.5f) {
+                                buzz(Haptics.Kind.Tap)
+                                onRefresh()
+                            }
                     )
                 }
                 }

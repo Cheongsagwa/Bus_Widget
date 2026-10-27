@@ -1,5 +1,7 @@
 package com.cheon.ccbuswidget.feature.stopdetail
 // 승하차 알람 — 위쪽 배너 · 알람 아이콘 · 켜고 끄기(권한 요청 포함)
+import com.cheon.ccbuswidget.ui.Haptics
+import com.cheon.ccbuswidget.ui.rememberHaptic
 import android.Manifest
 import android.content.Context
 import android.os.Build
@@ -69,6 +71,7 @@ internal class AlarmController(
         val alarm = BusAlarm(BusAlarm.Type.BOARD, routeId, routeNo, routeType, stopNodeId, stopName)
         ask(notificationPermission()) {
             AlarmService.start(context, alarm)
+            Haptics.perform(context, Haptics.Kind.Confirm)
             toast("$stopName · ${routeNo}번 승차 알람을 켰어요")
         }
     }
@@ -98,6 +101,7 @@ internal class AlarmController(
         ask(perms) {
             if (AlarmService.hasLocationPermission(context)) {
                 AlarmService.start(context, alarm)
+                Haptics.perform(context, Haptics.Kind.Confirm)
                 val fine = androidx.core.content.ContextCompat.checkSelfPermission(
                     context, Manifest.permission.ACCESS_FINE_LOCATION
                 ) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -112,6 +116,7 @@ internal class AlarmController(
 
     fun cancel() {
         AlarmService.cancel(context)
+        Haptics.perform(context, Haptics.Kind.Cancel)
     }
 
     private fun notificationPermission(): Array<String> =

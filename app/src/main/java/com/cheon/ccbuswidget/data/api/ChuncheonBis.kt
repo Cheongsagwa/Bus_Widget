@@ -1,0 +1,95 @@
+package com.cheon.ccbuswidget.data.api
+
+import com.cheon.ccbuswidget.data.model.BusArrival
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import java.util.concurrent.TimeUnit
+
+/**
+ * 춘천시 BIS(ccbus.chuncheon.go.kr) 의 노선별 운행 버스 정보.
+ * 정류장마다 '몇 분 뒤 도착'을 시청 BIS 가 직접 계산해 10초마다 갱신하므로 TAGO 보다 정확하다.
+ * 공개 API 가 아니라 시청 홈페이지가 쓰는 주소라 언제든 바뀔 수 있다 → 실패하면 TAGO 값을 그대로 쓴다.
+ */
+object ChuncheonBis {
+
+    private const val BASE = "https://ccbus.chuncheon.go.kr/rest/api/v1/rbs/operation/route"
+    private const val TTL_MS = 10_000L
+
+    private val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** 버스 한 대가 어떤 정류장에 몇 분 뒤 · 몇 정류장 뒤에 오는지 */
+    private class Predict(val stationId: String, val minutes: Int, val stopsLeft: Int)
+
+    /** routeId(숫자) → (받은 시각, 버스별 예측 목록) */
+    private val cache = HashMap<String, Pair<Long, List<List<Predict>>>>()
+
+    /**
+     * TAGO 도착 정보의 남은 시간 · 남은 정류장 수를 시청 BIS 값으로 바꾼다.
+     * 노선마다 가까운 차부터 순서대로 맞춘다. BIS 를 못 받은 노선은 TAGO 값 그대로.
+     */
+    suspend fun refine(nodeId: String, arrivals: List<BusArrival>, fresh: Boolean): List<BusArrival> {
+        val stationId = digits(nodeId) ?: return arrivals
+        val byRoute = arrivals.groupBy { it.routeId }
+        val refined = coroutineScope {
+            byRoute.map { (routeId, list) ->
+                async {
+                    // 춘천 노선(CCB…)만
+                    if (!routeId.startsWith("CCB")) return@async list
+                    val buses = runCatching { buses(digits(routeId) ?: "", fresh) }.getOrNull()
+                        ?: return@async list
+                    val here = buses.mapNotNull { preds -> preds.firstOrNull { it.stationId == stationId } }
+                        .sortedBy { it.minutes }
+                    if (here.isEmpty()) return@async list
+                    list.sortedBy { it.arrTimeSec }.mapIndexed { i, a ->
+                        val p = here.getOrNull(i) ?: return@mapIndexed a
+                        a.copy(arrTimeSec = p.minutes * 60, prevStationCount = p.stopsLeft)
+                    }
+                }
+            }.awaitAll()
+        }
+        return refined.flatten().sortedBy { it.arrTimeSec }
+    }
+
+    private fun buses(routeId: String, fresh: Boolean): List<List<Predict>> {
+        if (routeId.isEmpty()) throw IllegalArgumentException("routeId")
+        val now = System.currentTimeMillis()
+        if (!fresh) synchronized(cache) {
+            cache[routeId]?.let { (at, list) -> if (now - at < TTL_MS) return list }
+        }
+        val request = Request.Builder().url("$BASE/$routeId/buses?_=$now")
+            .header("Accept", "application/json").build()
+        val body = client.newCall(request).execute().use { res ->
+            if (!res.isSuccessful) throw IllegalStateException("HTTP ${res.code}")
+            res.body.string()
+        }
+        val arr = JSONArray(body)
+        val list = (0 until arr.length()).map { i ->
+            val bus = arr.getJSONObject(i)
+            val at = bus.optInt("stationOrder", -1)
+            val preds = bus.optJSONArray("predictInfos") ?: JSONArray()
+            (0 until preds.length()).mapNotNull { j ->
+                val p = preds.getJSONObject(j)
+                val min = p.optString("predictMinute").toIntOrNull() ?: return@mapNotNull null
+                val order = p.optString("predictOrder").toIntOrNull() ?: return@mapNotNull null
+                Predict(
+                    stationId = p.optString("stationId"),
+                    minutes = min,
+                    stopsLeft = if (at >= 0) (order - at).coerceAtLeast(0) else -1
+                )
+            }
+        }
+        synchronized(cache) { cache[routeId] = now to list }
+        return list
+    }
+
+    private fun digits(id: String): String? = id.filter { it.isDigit() }.takeIf { it.isNotEmpty() }
+}

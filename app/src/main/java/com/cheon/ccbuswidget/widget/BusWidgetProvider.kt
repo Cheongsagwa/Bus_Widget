@@ -11,14 +11,21 @@ class BusWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_REFRESH = "com.cheon.ccbuswidget.ACTION_REFRESH"
 
-        /** 외부에서 특정 위젯(또는 전체)을 즉시 갱신시키고 싶을 때 */
-        fun requestRefresh(context: Context, appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID) {
+        /**
+         * 외부에서 특정 위젯(또는 전체)을 즉시 갱신시키고 싶을 때.
+         * 설정을 바꾼 뒤처럼 진행 중인 새로고침을 버리고 다시 그려야 하면 [restart] = true.
+         */
+        fun requestRefresh(
+            context: Context,
+            appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+            restart: Boolean = false
+        ) {
             val ids = if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
                 WidgetRenderer.allWidgetIds(context)
             } else {
                 intArrayOf(appWidgetId)
             }
-            RefreshWorker.enqueueNow(context, ids)
+            RefreshWorker.enqueueNow(context, ids, restart)
         }
     }
 

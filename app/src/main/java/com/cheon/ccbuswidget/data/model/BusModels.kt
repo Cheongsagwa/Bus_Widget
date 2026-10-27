@@ -47,6 +47,7 @@ object BusModels {
     val HIGER_HYPERSE_EV  = Model("하이거 하이퍼스 EV", "HYPERSE")
     val SMART_110_EV      = Model("스마트 110 EV", "SMART 110")
     val SKYWELL_HUSKY_EV  = Model("스카이웰 HU-SKY EV", "HU-SKY")
+    val C110              = Model("C110", "C110")
 
     // ─────────────────────────── 차량 목록 ───────────────────────────
     // Vehicle(차량번호, 연식, 차종, 부가정보)
@@ -200,6 +201,13 @@ object BusModels {
         Vehicle("1742", "21.3",  GREENCITY_CNG,     "2021.4 면허등록, 춘천시민버스 출신"),
         Vehicle("1743", "23.5",  GREENCITY_DIESEL,  "2023.6 면허등록"),
         Vehicle("1745", "23.5",  GREENCITY_DIESEL,  "2023.6 면허등록"),
+        Vehicle("1746", "26",    C110,              "2026년식 신차"),
+        Vehicle("1747", "26",    C110,              "2026년식 신차"),
+        Vehicle("1748", "26",    C110,              "2026년식 신차"),
+        Vehicle("1749", "26",    C110,              "2026년식 신차"),
+        Vehicle("1750", "26",    C110,              "2026년식 신차"),
+        Vehicle("1751", "26",    C110,              "2026년식 신차"),
+        Vehicle("1752", "26",    C110,              "2026년식 신차"),
     )
 
     private val byNumber: Map<String, Vehicle> = vehicleList.associateBy { it.no }

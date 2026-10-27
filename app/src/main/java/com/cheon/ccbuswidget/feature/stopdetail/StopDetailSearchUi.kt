@@ -535,15 +535,16 @@ internal fun SearchHistoryRouteRow(
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    // 저장해 둔 값이 있으면 그대로, 없으면 캐시, 그것도 없으면 조회
+    // 캐시(이번 실행에서 조회한 최신 값) → 저장해 둔 값 순으로 보여 주고,
+    // 저장 값은 노선 개편 뒤 낡을 수 있어 캐시가 없으면 한 번 조회해 바꾼다
     val saved = listOfNotNull(route.startNode, route.endNode)
         .takeIf { it.size == 2 }?.joinToString(" → ")
 
     var info by remember(route.routeId) {
-        mutableStateOf(saved ?: infoCache[route.routeId])
+        mutableStateOf(infoCache[route.routeId] ?: saved)
     }
     LaunchedEffect(route.routeId) {
-        if (!info.isNullOrBlank() || apiKey.isBlank()) return@LaunchedEffect
+        if (infoCache.containsKey(route.routeId) || apiKey.isBlank()) return@LaunchedEffect
         val d = runCatching { TagoApi.routeDetail(apiKey, cityCode, route.routeId) }.getOrNull()
         val text = listOfNotNull(d?.startNode, d?.endNode)
             .takeIf { it.size == 2 }?.joinToString(" → ") ?: return@LaunchedEffect

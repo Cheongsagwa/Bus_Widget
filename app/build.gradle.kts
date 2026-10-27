@@ -20,13 +20,39 @@ android {
         applicationId = "com.cheon.ccbuswidget"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 211
+        versionName = "2.1.1"
 
         // 네이버 아이디로 로그인 (developers.naver.com 에서 발급) · 즐겨찾기 동기화 서버 주소 (sync-server)
         buildConfigField("String", "NAVER_CLIENT_ID", "\"${localProp("naver.client.id")}\"")
         buildConfigField("String", "NAVER_CLIENT_SECRET", "\"${localProp("naver.client.secret")}\"")
         buildConfigField("String", "SYNC_URL", "\"${localProp("sync.url")}\"")
+    }
+
+    // 배포용 서명 키 — local.properties 의 release.* 값으로 서명한다 (키 파일 · 비밀번호는 저장소에 올리지 않음).
+    // 값이 없으면 디버그 키로 대신 서명한다.
+    signingConfigs {
+        create("release") {
+            val file = localProp("release.store.file")
+            if (file.isNotEmpty() && rootProject.file(file).exists()) {
+                storeFile = rootProject.file(file)
+                storePassword = localProp("release.store.password")
+                keyAlias = localProp("release.key.alias")
+                keyPassword = localProp("release.key.password")
+            }
+        }
+    }
+
+    // 앱은 한국어 전용 — 라이브러리(네이버 지도 · 구글 서비스 등)에 딸려 오는 수십 개 언어 문자열을 뺀다
+    androidResources {
+        localeFilters += listOf("ko")
+    }
+
+    packaging {
+        resources {
+            // 실행에 필요 없는 라이선스 · 디버그용 파일
+            excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "DebugProbesKt.bin")
+        }
     }
 
     buildTypes {
@@ -36,9 +62,14 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // 디버그 키로 서명해서 ▶ 실행 버튼으로도 릴리스 빌드를 바로 깔 수 있게 한다.
-            // (Build Variants 창에서 app 을 release 로 바꾸면 됨. 스토어에 올릴 때는 이 줄을 실제 키로 바꿀 것)
-            signingConfig = signingConfigs.getByName("debug")
+            // 배포용 키로 서명 (워치 앱과 같은 키여야 폰 ↔ 워치 데이터가 오간다)
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+                ?: signingConfigs.getByName("debug")
+            // 실제 폰(ARM)용 네이티브 라이브러리만 넣는다 — 네이버 지도의 에뮬레이터용(x86) 라이브러리가 빠져 크기가 크게 준다.
+            // 디버그 빌드에는 적용하지 않으므로 에뮬레이터에서 ▶ 실행은 그대로 된다.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
         }
     }
 

@@ -54,20 +54,29 @@ class RefreshWorker(
         private const val KEY_IDS = "widget_ids"
         private const val UNIQUE_PERIODIC = "cc_bus_widget_periodic"
         private const val UNIQUE_ONESHOT = "cc_bus_widget_now"
+        private const val UNIQUE_ONESHOT_ALL = "cc_bus_widget_now_all"
         private const val KEY_STALE_ONLY = "stale_only"
         private const val UNIQUE_STALE = "cc_bus_widget_stale"
         /** 새로고침 후 이만큼 지나면 '오래됨' 표시 */
         private const val STALE_DELAY_MIN = 5L
 
-        fun enqueueNow(context: Context, ids: IntArray) {
+        /**
+         * 즉시 새로고침.
+         * [restart] 가 false 면 같은 위젯의 새로고침이 이미 대기·진행 중일 때 새로 걸지 않는다.
+         * (예전엔 늘 REPLACE 라서, 새로고침 도중 런처가 크기 변경·onUpdate 를 보내거나 두 번 누르면
+         *  돌던 작업이 취소되면서 새로고침 아이콘이 한 번 더 떴다가 다시 돌았다)
+         * 설정이 바뀌어 처음부터 다시 그려야 할 때만 true.
+         */
+        fun enqueueNow(context: Context, ids: IntArray, restart: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<RefreshWorker>()
                 .setInputData(Data.Builder().putIntArray(KEY_IDS, ids).build())
                 .setConstraints(
                     Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
                 )
                 .build()
-            WorkManager.getInstance(context)
-                .enqueueUniqueWork(UNIQUE_ONESHOT, ExistingWorkPolicy.REPLACE, request)
+            val name = if (ids.size == 1) "${UNIQUE_ONESHOT}_${ids[0]}" else UNIQUE_ONESHOT_ALL
+            val policy = if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+            WorkManager.getInstance(context).enqueueUniqueWork(name, policy, request)
         }
 
         /**

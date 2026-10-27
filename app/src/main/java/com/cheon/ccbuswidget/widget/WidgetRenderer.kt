@@ -27,6 +27,7 @@ import com.cheon.ccbuswidget.ui.theme.OneUiFont
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 
 /** 위젯 화면을 구성/갱신하는 곳. */
 object WidgetRenderer {
@@ -96,9 +97,18 @@ object WidgetRenderer {
             fillRows(context, views, config, arrivals, columnsFor(context, manager, appWidgetId))
             WidgetStore.setLastUpdated(context, appWidgetId, System.currentTimeMillis())
             views.setTextViewText(R.id.updated_at, timeFormat.format(Date()).withSystemFont())
+            // buildBase 는 '방금 불러오기 전'의 갱신 시각으로 오래됨 여부를 정해 가림막을 씌운다.
+            // 새로 불러왔으니 가림막을 걷는다 (안 걷으면 새로고침이 끝나도 가림막이 다시 떴다)
+            applyOverlay(context, views, appWidgetId, config.darkStyle, Overlay.NONE)
             // 5분 뒤 '오래됨' 표시 예약은 RefreshWorker 가 모든 위젯을 한 번에 건다
+        } catch (e: CancellationException) {
+            // 작업이 취소된 경우(새 새로고침이 이어받음) 아무것도 그리지 않는다.
+            // 여기서 그리면 '오래됨' 가림막과 새로고침 아이콘이 한 번 더 떴다.
+            throw e
         } catch (e: Exception) {
             setMessage(views, e.message ?: "도착 정보를 불러오지 못했습니다")
+            // 실패 안내가 가림막에 덮이지 않게 걷는다 (다시 시도는 머리줄 새로고침 버튼)
+            applyOverlay(context, views, appWidgetId, config.darkStyle, Overlay.NONE)
         }
 
         manager.updateAppWidget(appWidgetId, views)
