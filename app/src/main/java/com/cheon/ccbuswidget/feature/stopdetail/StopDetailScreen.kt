@@ -516,7 +516,7 @@ internal fun MapScreen(
     // 하단 툴바: 화면 맨 아래에서 32 위 (Figma y=826). 내비게이션 바가 더 높으면 그 위에 붙인다.
     val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val toolbarBottom = maxOf(Tokens.Toolbar.bottomMargin, navBarInset)
-    // 가로모드: 시트 · 툴바 · 검색 · 배너는 왼쪽 절반에만 두고 오른쪽은 지도를 보여 준다
+    // 가로모드: 시트 · 툴바 · 검색 · 배너는 왼쪽 40% 칸에만 두고 오른쪽은 지도를 보여 준다
     val sidePanel = sidePanelWidth()
     val toolbarModifier = if (sidePanel != null) {
         Modifier.padding(start = ((sidePanel - Tokens.Toolbar.width) / 2).coerceAtLeast(0.dp))

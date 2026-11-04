@@ -317,14 +317,14 @@ internal fun MorphingSheet(
 }
 
 /**
- * 가로모드(태블릿 포함)에서 시트 · 검색 · 배너가 쓰는 왼쪽 칸의 너비. 오른쪽 절반은 지도가 차지한다.
+ * 가로모드(태블릿 포함)에서 시트 · 검색 · 배너가 쓰는 왼쪽 칸의 너비. (화면 폭의 40%) 나머지는 지도가 차지한다.
  * 세로모드나 좁은 분할 화면이면 null — 지금까지처럼 화면 전체를 쓴다.
  */
 @Composable
 internal fun sidePanelWidth(): Dp? {
     val config = LocalConfiguration.current
     val landscape = config.screenWidthDp > config.screenHeightDp && config.screenWidthDp >= 600
-    return if (landscape) (config.screenWidthDp / 2).dp else null
+    return if (landscape) (config.screenWidthDp * 0.4f).dp else null
 }
 
 /** [sidePanel] 이 있으면 그 너비로, 없으면 가로를 꽉 채운다 */

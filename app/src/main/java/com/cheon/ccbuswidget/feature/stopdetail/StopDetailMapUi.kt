@@ -609,7 +609,7 @@ internal fun NaverMapPane(
                 }
                 val texture = findTextureView(mapView)
                 if (texture != null && texture.isAvailable && texture.width > 0 && texture.height > 0) {
-                    val scale = Tokens.Map.backdropDownscale
+                    val scale = density.roundToInt().coerceIn(1, Tokens.Map.backdropDownscale)
                     val w = (texture.width / scale).coerceAtLeast(1)
                     val h = (texture.height / scale).coerceAtLeast(1)
                     val back = 1 - front

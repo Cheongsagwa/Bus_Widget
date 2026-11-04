@@ -57,7 +57,18 @@ class StopDetailActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         enableEdgeToEdge()
+        clearNavigationBarScrim()
         applySystemBarIconColors()
+    }
+
+    /**
+     * enableEdgeToEdge 는 내비게이션 바 대비 보장(반투명 스크림)을 켜 둔다.
+     * 태블릿 제스처 바 영역이 어둡게 덮여 보여서 끈다. 아이콘 색은 [applySystemBarIconColors] 가 맞춘다.
+     */
+    private fun clearNavigationBarScrim() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
     }
 
     /**
@@ -134,6 +145,7 @@ class StopDetailActivity : ComponentActivity() {
 
         // 상태바 · 내비게이션 바 뒤까지 화면을 채운다 (아래에서 인셋만큼 여백을 준다)
         enableEdgeToEdge()
+        clearNavigationBarScrim()
         applySystemBarIconColors()
 
         // 런처에서는 지도부터. 위젯이 명시적으로 보낸 정류장만 바로 연다.
