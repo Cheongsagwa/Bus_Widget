@@ -206,7 +206,8 @@ internal fun BoxScope.MainMenuPopup(
     onSettings: () -> Unit,
     onAccount: () -> Unit,
     onPlaceholder: () -> Unit,
-    backdrop: ContentBackdrop? = null
+    backdrop: ContentBackdrop? = null,
+    sidePanel: androidx.compose.ui.unit.Dp? = null
 ) {
     AnimatedVisibility(visible, enter = fadeIn(tween(180)), exit = fadeOut(tween(130))) {
         Box(Modifier.fillMaxSize().clickable(
@@ -214,7 +215,9 @@ internal fun BoxScope.MainMenuPopup(
             indication = null, onClick = onDismiss
         ))
     }
-    AnimatedVisibility(visible, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 8.dp),
+    AnimatedVisibility(visible,
+        Modifier.align(if (sidePanel != null) Alignment.BottomStart else Alignment.BottomCenter)
+            .sidePanelOrFullWidth(sidePanel).navigationBarsPadding().padding(horizontal = 8.dp),
         enter = fadeIn(tween(180)) + slideInVertically(tween(280, easing = Tokens.Motion.easing)) { it / 3 },
         exit = fadeOut(tween(130)) + slideOutVertically(tween(180)) { it / 3 }) {
         val shape = RoundedCornerShape(28.dp)

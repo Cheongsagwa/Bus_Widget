@@ -28,11 +28,11 @@
         android:theme="@style/Theme.CcBusWidget">
 
         <!-- 앱을 실행하면 지도 화면이 먼저 열린다.
-             라이트/다크 모드를 바꿔도 화면을 새로 만들지 않는다 (지도 위치 · 열어 둔 시트 · 검색 상태 유지).
+             라이트/다크 모드를 바꾸거나 기기를 돌려도 화면을 새로 만들지 않는다 (지도 위치 · 열어 둔 시트 · 검색 상태 유지).
              색은 Compose 가 새 설정으로 다시 그리고, 지도 야간 모드는 nightMode 로 따라간다. -->
         <activity
             android:name=".feature.stopdetail.StopDetailActivity"
-            android:configChanges="uiMode"
+            android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout"
             android:theme="@style/Theme.CcBusWidget.Starting"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">

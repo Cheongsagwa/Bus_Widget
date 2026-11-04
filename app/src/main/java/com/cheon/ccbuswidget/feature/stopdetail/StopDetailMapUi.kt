@@ -494,6 +494,8 @@ internal fun NaverMapPane(
     nearbyStops: List<BusStop>,
     onStopPick: (BusStop) -> Unit,
     sheetVisible: Boolean,
+    /** 가로모드에서 왼쪽을 덮는 칸의 너비. 있으면 시트는 아래가 아니라 왼쪽을 덮는다 */
+    sidePanelWidth: androidx.compose.ui.unit.Dp?,
     /** 지도가 실제로 보이는 중인지. 가려져 있으면 스냅샷 뜨는 일을 쉰다 */
     active: Boolean,
     /** 시스템이 다크 모드면 지도도 야간 모드로 */
@@ -707,13 +709,13 @@ internal fun NaverMapPane(
     // 위쪽은 버튼, 아래쪽은 시트가 덮는다.
     // 이 영역을 빼고 카메라를 잡아야 마커가 가려지지 않고,
     // 네이버 로고도 시트 위로 올라온다. (로고는 가리면 안 된다)
-    LaunchedEffect(naverMap, sheetVisible) {
+    LaunchedEffect(naverMap, sheetVisible, sidePanelWidth) {
         val map = naverMap ?: return@LaunchedEffect
         map.setContentPadding(
-            0,
+            (density * (sidePanelWidth?.value ?: 0f)).toInt(),
             (density * Tokens.Map.contentPaddingTop).toInt(),
             0,
-            if (sheetVisible) {
+            if (sheetVisible && sidePanelWidth == null) {
                 (density * (Tokens.Sheet.peekHeight.value + Tokens.Map.contentPaddingBottomExtra)).toInt()
             } else {
                 (density * Tokens.Map.contentPaddingBottomExtra).toInt()

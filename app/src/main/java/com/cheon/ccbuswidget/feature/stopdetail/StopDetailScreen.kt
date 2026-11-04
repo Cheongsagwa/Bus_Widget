@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -50,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.repeatOnLifecycle
@@ -514,6 +516,12 @@ internal fun MapScreen(
     // 하단 툴바: 화면 맨 아래에서 32 위 (Figma y=826). 내비게이션 바가 더 높으면 그 위에 붙인다.
     val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val toolbarBottom = maxOf(Tokens.Toolbar.bottomMargin, navBarInset)
+    // 가로모드: 시트 · 툴바 · 검색 · 배너는 왼쪽 절반에만 두고 오른쪽은 지도를 보여 준다
+    val sidePanel = sidePanelWidth()
+    val toolbarModifier = if (sidePanel != null) {
+        Modifier.padding(start = ((sidePanel - Tokens.Toolbar.width) / 2).coerceAtLeast(0.dp))
+    } else Modifier
+    val toolbarAlignment = if (sidePanel != null) Alignment.BottomStart else Alignment.BottomCenter
 
     // ---- 승하차 알람 ----
     val alarmController = rememberAlarmController()
@@ -546,9 +554,11 @@ internal fun MapScreen(
                     nearbyStops = if (mapMain) nearby else emptyList(),
                     onStopPick = { picked -> openStop(picked) },
                     sheetVisible = stopMode || routeMode,
+                    sidePanelWidth = sidePanel,
                     // 검색창이 덮고 있으면 지도와 스냅샷을 쉬게 한다.
                     // 확장창은 모핑 전환 동안 블러할 지도가 필요해서 계속 돌린다 (즐겨찾기와 같음).
-                    active = screen != Screen.Search,
+                    // 가로모드의 검색창은 왼쪽만 덮어 지도가 계속 보인다.
+                    active = screen != Screen.Search || sidePanel != null,
                     nightMode = darkTheme,
                     moveToMyLocation = moveToMyLocation,
                     backdrop = backdrop,
@@ -684,13 +694,13 @@ internal fun MapScreen(
             // 더보기 메뉴가 열려 있는 동안에는 보이지 않는다
             AnimatedVisibility(
                 visible = !showMenu && sheetVisible,
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopStart),
                 enter = fadeIn(tween(Tokens.Motion.medium, easing = Tokens.Motion.easing)),
                 exit = fadeOut(tween(Tokens.Motion.fast))
             ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .sidePanelOrFullWidth(sidePanel)
                     .statusBarsPadding()
                     .padding(
                         horizontal = Tokens.Glass.buttonMargin,
@@ -727,8 +737,9 @@ internal fun MapScreen(
                 myLocationSpec, label = "현위치 오른쪽 여백"
             )
             val myLocationBottom by androidx.compose.animation.core.animateDpAsState(
-                if (sheetVisible) navBarInset + Tokens.MyLocation.gapAboveSheet +
+                if (sheetVisible && sidePanel == null) navBarInset + Tokens.MyLocation.gapAboveSheet +
                     (if (sheetMinimized) Tokens.Sheet.minimizedHeight else Tokens.Sheet.peekHeight)
+                else if (sidePanel != null) toolbarBottom
                 else toolbarBottom + Tokens.Toolbar.height + Tokens.MyLocation.gapAboveToolbar,
                 myLocationSpec, label = "현위치 아래 여백"
             )
@@ -769,7 +780,7 @@ internal fun MapScreen(
             val toolbarSpec = tween<Float>(Tokens.Motion.medium, easing = Tokens.Motion.easing)
             AnimatedVisibility(
                 visibleState = toolbarState,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = toolbarBottom),
+                modifier = Modifier.align(toolbarAlignment).padding(bottom = toolbarBottom).then(toolbarModifier),
                 enter = scaleIn(toolbarSpec, initialScale = Tokens.Toolbar.hiddenScale) + fadeIn(toolbarSpec),
                 exit = scaleOut(toolbarSpec, targetScale = Tokens.Toolbar.hiddenScale) + fadeOut(toolbarSpec)
             ) {
@@ -785,7 +796,7 @@ internal fun MapScreen(
             // 즐겨찾기 편집 중에는 같은 자리에 저장·취소 바 (Figma 70:1913). 툴바와 같은 확대/축소로 바뀐다.
             AnimatedVisibility(
                 visible = favoritesEditing && screen == Screen.Favorites,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = toolbarBottom),
+                modifier = Modifier.align(toolbarAlignment).padding(bottom = toolbarBottom).then(toolbarModifier),
                 enter = scaleIn(toolbarSpec, initialScale = Tokens.Toolbar.hiddenScale) + fadeIn(toolbarSpec),
                 exit = scaleOut(toolbarSpec, targetScale = Tokens.Toolbar.hiddenScale) + fadeOut(toolbarSpec)
             ) {
@@ -805,7 +816,8 @@ internal fun MapScreen(
                         context.startActivity(Intent(context, AccountActivity::class.java))
                     },
                     onPlaceholder = { Toast.makeText(context, "준비 중인 기능입니다", Toast.LENGTH_SHORT).show() },
-                    backdrop = favoritesBackdrop.takeIf { screen == Screen.Favorites }
+                    backdrop = favoritesBackdrop.takeIf { screen == Screen.Favorites },
+                    sidePanel = sidePanel
                 )
             }
         }
@@ -816,7 +828,7 @@ internal fun MapScreen(
         val fadeIn = fadeIn(tween(Tokens.Motion.searchFade, easing = Tokens.Motion.easing))
         val fadeOut = fadeOut(tween(Tokens.Motion.searchFade, easing = Tokens.Motion.easing))
 
-        AnimatedVisibility(screen == Screen.Search, enter = fadeIn, exit = fadeOut) {
+        AnimatedVisibility(screen == Screen.Search, Modifier.sidePanelOrFullWidth(sidePanel), enter = fadeIn, exit = fadeOut) {
             SearchScreen(
                 apiKey = apiKey,
                 cityCode = cityCode,
@@ -834,7 +846,7 @@ internal fun MapScreen(
         val expandedTop = underScreen == Screen.StopExpanded || underScreen == Screen.RouteExpanded ||
             (underScreen == Screen.Favorites && favoritesExpanded)
         val bannerOnSheet = expandedTop && screen != Screen.Search
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxHeight().sidePanelOrFullWidth(sidePanel)) {
         AnimatedVisibility(
             visible = activeAlarm != null,
             modifier = Modifier.align(Alignment.TopCenter)

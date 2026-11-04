@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.contentDescription
@@ -141,6 +143,7 @@ internal fun MorphingSheet(
         // 이 상자(=화면)의 높이. 스코프를 'this.' 로 명시해 두어야 린트가
         // "BoxWithConstraints scope is not used" 오류로 잘못 잡지 않는다.
         val fullHeight = this.maxHeight
+        val sidePanel = sidePanelWidth()
         val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val peek = minOf(Tokens.Sheet.peekHeight, fullHeight - nav - status)
@@ -252,10 +255,11 @@ internal fun MorphingSheet(
                             })
 
         GlassSurface(shape, tint,
-            Modifier.align(Alignment.BottomCenter)
+            Modifier.align(if (sidePanel != null) Alignment.BottomStart else Alignment.BottomCenter)
+                .sidePanelOrFullWidth(sidePanel)
                 .padding(bottom = lerp(nav, 0.dp, p),
                     start = lerp(Tokens.Sheet.sideMargin, 0.dp, p), end = lerp(Tokens.Sheet.sideMargin, 0.dp, p))
-                .fillMaxWidth().height(lerp(baseHeight, fullHeight, p))
+                .height(lerp(baseHeight, fullHeight, p))
                 .graphicsLayer {
                     translationY = (1f - appearance.value) * 72.dp.toPx() + pullPx
                     alpha = appearance.value
@@ -311,6 +315,21 @@ internal fun MorphingSheet(
         }
     }
 }
+
+/**
+ * 가로모드(태블릿 포함)에서 시트 · 검색 · 배너가 쓰는 왼쪽 칸의 너비. 오른쪽 절반은 지도가 차지한다.
+ * 세로모드나 좁은 분할 화면이면 null — 지금까지처럼 화면 전체를 쓴다.
+ */
+@Composable
+internal fun sidePanelWidth(): Dp? {
+    val config = LocalConfiguration.current
+    val landscape = config.screenWidthDp > config.screenHeightDp && config.screenWidthDp >= 600
+    return if (landscape) (config.screenWidthDp / 2).dp else null
+}
+
+/** [sidePanel] 이 있으면 그 너비로, 없으면 가로를 꽉 채운다 */
+internal fun Modifier.sidePanelOrFullWidth(sidePanel: Dp?): Modifier =
+    if (sidePanel != null) width(sidePanel) else fillMaxWidth()
 
 /** 축소창으로 줄어든 정도 (0 기본 시트 ~ 1 축소창). 헤더가 축소창에서 숨길 것을 정할 때 쓴다. */
 internal val LocalSheetMinimize = compositionLocalOf { 0f }

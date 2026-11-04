@@ -27,6 +27,9 @@ android {
         buildConfigField("String", "NAVER_CLIENT_ID", "\"${localProp("naver.client.id")}\"")
         buildConfigField("String", "NAVER_CLIENT_SECRET", "\"${localProp("naver.client.secret")}\"")
         buildConfigField("String", "SYNC_URL", "\"${localProp("sync.url")}\"")
+        // 기본 API 키 (tago.service.key · naver.map.client.id). 설정 화면에서 직접 넣은 키가 있으면 그쪽을 쓴다
+        buildConfigField("String", "TAGO_SERVICE_KEY", "\"${localProp("tago.service.key")}\"")
+        buildConfigField("String", "NAVER_MAP_CLIENT_ID", "\"${localProp("naver.map.client.id")}\"")
     }
 
     // 배포용 서명 키 — local.properties 의 release.* 값으로 서명한다 (키 파일 · 비밀번호는 저장소에 올리지 않음).

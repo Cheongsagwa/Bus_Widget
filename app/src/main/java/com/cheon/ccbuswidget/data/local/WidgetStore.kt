@@ -1,5 +1,6 @@
 package com.cheon.ccbuswidget.data.local
 
+import com.cheon.ccbuswidget.BuildConfig
 import android.content.Context
 import android.os.Build
 import androidx.core.content.edit
@@ -32,7 +33,9 @@ object WidgetStore {
 
     // ---- 공용 설정 ------------------------------------------------------
 
-    fun getApiKey(context: Context): String = prefs(context).getString(KEY_API, "").orEmpty()
+    /** 설정 화면에서 넣은 키 — 비어 있으면 빌드할 때 넣은 기본 키 */
+    fun getApiKey(context: Context): String =
+        prefs(context).getString(KEY_API, "").orEmpty().ifBlank { BuildConfig.TAGO_SERVICE_KEY }
 
     fun setApiKey(context: Context, key: String) {
         prefs(context).edit { putString(KEY_API, key.trim()) }
@@ -40,7 +43,7 @@ object WidgetStore {
 
     /** 네이버 클라우드 플랫폼 Maps 의 Key ID */
     fun getNaverKeyId(context: Context): String =
-        prefs(context).getString(KEY_NAVER, "").orEmpty()
+        prefs(context).getString(KEY_NAVER, "").orEmpty().ifBlank { BuildConfig.NAVER_MAP_CLIENT_ID }
 
     fun setNaverKeyId(context: Context, key: String) {
         prefs(context).edit { putString(KEY_NAVER, key.trim()) }

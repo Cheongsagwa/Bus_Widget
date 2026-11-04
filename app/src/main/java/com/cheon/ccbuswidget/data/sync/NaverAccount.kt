@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.cheon.ccbuswidget.BuildConfig
 import com.navercorp.nid.NaverIdLoginSDK
+import com.navercorp.nid.oauth.NidOAuthBehavior
 import com.navercorp.nid.oauth.OAuthLoginCallback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -77,7 +78,17 @@ object NaverAccount {
     suspend fun login(activity: Activity): Result<Unit> {
         if (!isConfigured) return Result.failure(IllegalStateException("네이버 로그인 키가 설정되지 않았습니다"))
         init(activity)
-        return suspendCancellableCoroutine { cont ->
+        val viaApp = authenticate(activity)
+        // 네이버 앱을 거친 로그인이 원인 모를 오류(SDK 표기 그대로 no_catagorized_error)로 끝나면 브라우저 로그인으로 한 번 더 해 본다
+        val msg = viaApp.exceptionOrNull()?.message.orEmpty()
+        val uncategorized = msg.contains("no_catagorized", ignoreCase = true) || msg.contains("no_categorized", ignoreCase = true)
+        if (!uncategorized) return viaApp
+        NaverIdLoginSDK.behavior = NidOAuthBehavior.CUSTOMTABS
+        return try { authenticate(activity) } finally { NaverIdLoginSDK.behavior = NidOAuthBehavior.DEFAULT }
+    }
+
+    private suspend fun authenticate(activity: Activity): Result<Unit> =
+        suspendCancellableCoroutine { cont ->
             NaverIdLoginSDK.authenticate(activity, object : OAuthLoginCallback {
                 override fun onSuccess() {
                     val access = NaverIdLoginSDK.getAccessToken()
@@ -92,14 +103,14 @@ object NaverAccount {
                 }
 
                 override fun onFailure(httpStatus: Int, message: String) {
-                    val desc = NaverIdLoginSDK.getLastErrorDescription()?.takeIf { it.isNotBlank() } ?: message
+                    val desc = NaverIdLoginSDK.getLastErrorDescription()?.takeIf { it.isNotBlank() }
+                        ?: NaverIdLoginSDK.getLastErrorCode().code.takeIf { it.isNotBlank() } ?: message
                     if (cont.isActive) cont.resume(Result.failure(IllegalStateException(desc)))
                 }
 
                 override fun onError(errorCode: Int, message: String) = onFailure(errorCode, message)
             })
         }
-    }
 
     /** 이 기기에서만 로그아웃한다 (서버에 저장된 즐겨찾기는 남는다) */
     fun logout(context: Context) {
