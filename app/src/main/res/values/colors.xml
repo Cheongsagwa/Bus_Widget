@@ -70,12 +70,21 @@
     <color name="favorite_on">#FFFFCB0C</color>
 
     <!-- ===== 앱 화면 ===== -->
-    <!-- Material 테마 강조색 (버튼, 링크) -->
-    <color name="app_accent">#3B82F6</color>
+    <!-- 강조색 (버튼, 커서 등). 라이트: 검정 바탕에 흰 글자 / 다크: 흰 바탕에 검은 글자 -->
+    <color name="app_accent">#FF1E1E20</color>
+    <color name="app_on_accent">#FFFFFFFF</color>
+
+    <!-- ===== One UI 설정 화면 (설정 · 위젯 설정 · 경로 즐겨찾기 · 입력 팝업) ===== -->
+    <color name="oneui_background">#FFF2F2F4</color>
+    <color name="oneui_card">#FFFFFFFF</color>
+    <color name="oneui_divider">#FFE4E4E7</color>
+    <!-- 스위치 · 슬라이더: 켠 쪽 / 꺼진 막대 -->
+    <color name="oneui_on">#FF1E1E20</color>
+    <color name="oneui_track">#FFE6E6E9</color>
     <!-- 지도에 그리는 노선 경로선 (뱃지와 같은 색) -->
     <color name="map_route_path">#FF00B9BE</color>
     <!-- 지도에서 지금 보고 있는 정류장 마커 -->
 
     <!-- 앱을 켤 때 스플래시 배경 (카카오톡의 노란 화면 같은 것). 다크 모드는 values-night -->
-    <color name="splash_background">#FFFFFFFF</color>
+    <color name="splash_background">#FFF2F2F4</color>  <!-- 라이트: 밝은 회색 + 검은 버스 / 다크: values-night -->
 </resources>

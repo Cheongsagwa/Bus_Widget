@@ -7,3 +7,14 @@ compatibility_date = "2025-01-01"
 [[kv_namespaces]]
 binding = "FAVORITES"
 id = "4a95d3fcd95743359b6eb8720a55d734"
+
+# 과거 도착 기록 (src/history.js). `npx wrangler d1 create ccbus-history` 결과의 id 를 붙여넣고
+# `npx wrangler d1 execute ccbus-history --remote --file schema.sql` 로 표를 만든다.
+[[d1_databases]]
+binding = "HISTORY"
+database_name = "ccbus-history"
+database_id = "0024d4e7-aeb1-48a9-bc90-fd9a4f630e2a"
+
+# 1분마다 즐겨찾기 노선의 버스 위치를 받아 도착 시각을 기록한다
+[triggers]
+crons = ["* * * * *"]

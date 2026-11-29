@@ -6,53 +6,85 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.cheon.ccbuswidget.R
+import com.cheon.ccbuswidget.update.AppUpdater
+import com.cheon.ccbuswidget.alarm.AlarmVoice
 import com.cheon.ccbuswidget.data.local.WidgetStore
+import com.cheon.ccbuswidget.data.model.Cities
 import com.cheon.ccbuswidget.feature.account.AccountActivity
-import com.cheon.ccbuswidget.ui.oneui.OneUiButton
 import com.cheon.ccbuswidget.ui.oneui.OneUiCard
 import com.cheon.ccbuswidget.ui.oneui.OneUiDivider
 import com.cheon.ccbuswidget.ui.oneui.OneUiGroupLabel
 import com.cheon.ccbuswidget.ui.oneui.OneUiRow
 import com.cheon.ccbuswidget.ui.oneui.OneUiScreen
 import com.cheon.ccbuswidget.ui.oneui.OneUiSwitchRow
+import com.cheon.ccbuswidget.ui.oneui.OneUiVolumeSliderRow
 import com.cheon.ccbuswidget.ui.Haptics
-import com.cheon.ccbuswidget.ui.oneui.OneUiText
-import com.cheon.ccbuswidget.ui.oneui.OneUiTextField
 import com.cheon.ccbuswidget.ui.theme.CcBusTheme
 import com.cheon.ccbuswidget.widget.BusWidgetProvider
+import kotlinx.coroutines.delay
 
 /** 설정 — One UI 모양 (큰 제목 · 둥근 카드 묶음) */
 class SettingsActivity : ComponentActivity() {
+    companion object {
+        /** 업데이트 알림에서 열 때 — 바로 설치를 시작한다 */
+        const val EXTRA_UPDATE = "start_update"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val startUpdate = savedInstanceState == null && intent.getBooleanExtra(EXTRA_UPDATE, false)
         setContent {
-            CcBusTheme { SettingsScreen(onBack = { finish() }) }
+            CcBusTheme { SettingsScreen(startUpdate = startUpdate, onBack = { finish() }) }
         }
     }
 }
 
 @Composable
-private fun SettingsScreen(onBack: () -> Unit) {
+private fun SettingsScreen(startUpdate: Boolean, onBack: () -> Unit) {
     val context = LocalContext.current
 
-    var apiKey by remember { mutableStateOf(WidgetStore.getApiKey(context)) }
     var cityCode by remember { mutableStateOf(WidgetStore.getCityCode(context)) }
-    var naverKey by remember { mutableStateOf(WidgetStore.getNaverKeyId(context)) }
+    var pickingRegion by remember { mutableStateOf(false) }
+    var voiceVolume by remember { mutableFloatStateOf(AlarmVoice.volume(context)) }
+    var duckMedia by remember { mutableStateOf(AlarmVoice.duckMedia(context)) }
+    var deviceOnly by remember { mutableStateOf(AlarmVoice.deviceOnly(context)) }
+    // 크기를 바꾸고 손을 떼면(0.4초 동안 그대로면) 그 크기로 한 번 들려 준다
+    var previewTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(previewTick) {
+        if (previewTick == 0) return@LaunchedEffect
+        delay(400)
+        AlarmVoice.preview(context, R.raw.alarm_start)
+    }
     var haptics by remember { mutableStateOf(Haptics.isEnabled(context)) }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    if (pickingRegion) {
+        RegionPickerDialog(
+            currentCode = cityCode,
+            onDismiss = { pickingRegion = false },
+            onPick = { city ->
+                pickingRegion = false
+                if (city.code != cityCode) {
+                    cityCode = city.code
+                    WidgetStore.setCityCode(context, city.code)
+                    BusWidgetProvider.requestRefresh(context, restart = true)
+                    toast(Cities.label(city.code) + "(으)로 바꿨습니다")
+                }
+            }
+        )
+    }
 
     OneUiScreen(title = "설정", onBack = onBack) {
         OneUiGroupLabel("계정")
@@ -65,38 +97,40 @@ private fun SettingsScreen(onBack: () -> Unit) {
             )
         }
 
-        OneUiGroupLabel("키")
+        OneUiGroupLabel("지역")
         OneUiCard {
-            OneUiTextField(
-                label = "공공데이터 서비스키",
-                value = apiKey,
-                onValueChange = { apiKey = it },
-                placeholder = "공공데이터포털에서 발급받은 키",
-                singleLine = false
+            OneUiRow(
+                title = "지역 설정",
+                summary = Cities.label(cityCode),
+                iconRes = R.drawable.ic_nav_map_outline,
+                onClick = { pickingRegion = true }
             )
-            OneUiTextField(
-                label = "도시코드 (춘천시 = 32010)",
-                value = cityCode,
-                onValueChange = { cityCode = it }
-            )
-            OneUiTextField(
-                label = "네이버 지도 Key ID",
-                value = naverKey,
-                onValueChange = { naverKey = it },
-                placeholder = "정류장 위치 지도를 보려면 필요합니다"
-            )
-            Spacer(Modifier.height(8.dp))
         }
-        OneUiButton(
-            text = "저장",
-            onClick = {
-                WidgetStore.setApiKey(context, apiKey)
-                WidgetStore.setNaverKeyId(context, naverKey)
-                WidgetStore.setCityCode(context, cityCode.trim().ifBlank { WidgetStore.DEFAULT_CITY_CODE })
-                BusWidgetProvider.requestRefresh(context, restart = true)
-                toast("저장했습니다")
-            }
-        )
+
+        OneUiGroupLabel("안내 음성")
+        OneUiCard {
+            OneUiVolumeSliderRow(
+                title = "안내 음성 크기",
+                value = voiceVolume,
+                onValueChange = {
+                    voiceVolume = it
+                    AlarmVoice.setVolume(context, it)
+                    previewTick++
+                }
+            )
+            OneUiDivider()
+            OneUiSwitchRow(
+                title = "안내 시 미디어 자동 조절",
+                checked = duckMedia,
+                onCheckedChange = { AlarmVoice.setDuckMedia(context, it); duckMedia = it }
+            )
+            OneUiDivider()
+            OneUiSwitchRow(
+                title = "음향 기기 연결 시에만 제공",
+                checked = deviceOnly,
+                onCheckedChange = { AlarmVoice.setDeviceOnly(context, it); deviceOnly = it }
+            )
+        }
 
         OneUiGroupLabel("사용")
         OneUiCard {
@@ -126,35 +160,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
             )
         }
 
-        OneUiGroupLabel("도움말")
-        OneUiCard {
-            OneUiText(
-                "서비스키 발급 방법",
-                "1. data.go.kr 회원가입 후 로그인\n" +
-                    "2. '국토교통부(TAGO)_버스도착정보' 활용신청\n" +
-                    "3. '국토교통부(TAGO)_버스정류소정보' 활용신청\n" +
-                    "4. 마이페이지 > 개발계정에서 일반 인증키(Encoding) 복사\n" +
-                    "5. 위 칸에 붙여넣고 저장\n\n" +
-                    "※ 승인까지 보통 수 분 정도 걸립니다."
-            )
-            OneUiDivider()
-            OneUiText(
-                "네이버 지도 Key ID 발급",
-                "1. 네이버 클라우드 플랫폼(ncloud.com) 가입\n" +
-                    "2. Services > Application Service > Maps 이용 신청\n" +
-                    "3. Application 등록 시 Android 앱 패키지 이름에\n" +
-                    "   com.cheon.ccbuswidget 을 입력\n" +
-                    "4. 발급된 Key ID 를 위 칸에 붙여넣고 저장\n\n" +
-                    "※ 키가 없어도 도착 정보는 정상 동작합니다."
-            )
-            OneUiDivider()
-            OneUiText(
-                "위젯 추가하기",
-                "홈 화면 빈 곳을 길게 누르고 '위젯' > '봄봄버스'를 홈에 놓으면 " +
-                    "설정 화면이 열립니다. 정류장을 검색해 고르고, 표시할 노선을 선택하세요.\n\n" +
-                    "위젯을 누르면 정류장 위치와 그 정류장에 오는 모든 버스의 도착 시간을 볼 수 있습니다. " +
-                    "설정을 바꾸려면 위젯을 길게 눌러 수정하세요."
-            )
-        }
+        OneUiGroupLabel("앱 정보")
+        OneUiCard { UpdateRow(startUpdate) }
     }
 }

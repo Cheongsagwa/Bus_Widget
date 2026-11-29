@@ -59,18 +59,21 @@ import com.cheon.ccbuswidget.R
 import com.cheon.ccbuswidget.alarm.AlarmService
 import com.cheon.ccbuswidget.alarm.AlarmStore
 import com.cheon.ccbuswidget.alarm.BusAlarm
+import com.cheon.ccbuswidget.data.api.ChuncheonBis
 import com.cheon.ccbuswidget.data.api.TagoApi
 import com.cheon.ccbuswidget.data.local.WidgetStore
 import com.cheon.ccbuswidget.data.model.BusArrival
 import com.cheon.ccbuswidget.data.model.BusLocation
 import com.cheon.ccbuswidget.data.model.BusStop
 import com.cheon.ccbuswidget.data.model.FavoriteItem
+import com.cheon.ccbuswidget.data.model.FavoriteTrip
 import com.cheon.ccbuswidget.data.model.RouteDetail
 import com.cheon.ccbuswidget.data.model.RouteKind
 import com.cheon.ccbuswidget.data.model.RouteStop
 import com.cheon.ccbuswidget.data.sync.FavoriteSync
 import com.cheon.ccbuswidget.feature.account.AccountActivity
 import com.cheon.ccbuswidget.feature.settings.SettingsActivity
+import com.cheon.ccbuswidget.feature.trip.TripFavoriteActivity
 import com.cheon.ccbuswidget.ui.theme.Tokens
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -126,12 +129,15 @@ internal fun MapScreen(
     var cityCode by remember { mutableStateOf(WidgetStore.getCityCode(context)) }
     var naverKey by remember { mutableStateOf(WidgetStore.getNaverKeyId(context)) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    /** 다른 화면(경로 즐겨찾기 추가 등)에서 돌아올 때마다 1씩 오른다 */
+    var resumeTick by remember { mutableStateOf(0) }
     DisposableEffect(lifecycleOwner, context) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 apiKey = WidgetStore.getApiKey(context)
                 cityCode = WidgetStore.getCityCode(context)
                 naverKey = WidgetStore.getNaverKeyId(context)
+                resumeTick += 1
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -155,6 +161,11 @@ internal fun MapScreen(
     var searchFrom by remember { mutableStateOf<Screen>(Screen.Main) }
     var stopFrom by remember { mutableStateOf<Screen>(Screen.Main) }
     var routeFrom by remember { mutableStateOf<Screen>(Screen.Main) }
+    /**
+     * 노선 창 목록에서 강조할 기준 정류장. 정류장 창(또는 하차 알람)에서 노선을 열었을 때만 있다.
+     * [stop] 은 마지막으로 본 정류장이라, 즐겨찾기 · 검색에서 바로 연 노선에 쓰면 엉뚱한 정류장이 강조된다.
+     */
+    var routeBase by remember { mutableStateOf<BusStop?>(null) }
     var favoritesExpanded by remember { mutableStateOf(false) }
     val favoritesListState = rememberLazyListState()
     val favoritesBackdrop = rememberContentBackdrop()
@@ -170,10 +181,17 @@ internal fun MapScreen(
      */
     var favoritesDraft by remember { mutableStateOf<List<FavoriteItem>?>(null) }
     val favoritesEditing = favoritesDraft != null
+    /** 편집 중 제목(별명)을 바꾸고 있는 경로 즐겨찾기 */
+    var renamingTrip by remember { mutableStateOf<FavoriteTrip?>(null) }
+    // 경로 즐겨찾기 추가 화면에서 돌아오면 목록을 다시 읽는다
+    LaunchedEffect(resumeTick) {
+        if (resumeTick > 0 && favoritesDraft == null) favoriteItems = WidgetStore.getFavoriteItems(context)
+    }
     // 편집 중 창을 벗어나면(접힘·다른 화면) 저장하지 않은 편집은 버린다
     LaunchedEffect(screen, favoritesExpanded) {
         if (screen != Screen.Favorites || !favoritesExpanded) favoritesDraft = null
     }
+    LaunchedEffect(favoritesEditing) { if (!favoritesEditing) renamingTrip = null }
 
     // 정류장 시트
     var rows by remember { mutableStateOf<List<RouteRow>>(emptyList()) }
@@ -189,6 +207,14 @@ internal fun MapScreen(
     var routeDetail by remember { mutableStateOf<RouteDetail?>(null) }
     var routeLoading by remember { mutableStateOf(false) }
     var routeError by remember { mutableStateOf<String?>(null) }
+    /** (노선 id, 그 노선이 실제로 달리는 도로 좌표) — 시청 BIS 에서 받는다 */
+    var routePath by remember { mutableStateOf<Pair<String, List<Pair<Double, Double>>>>("" to emptyList()) }
+    LaunchedEffect(route?.routeId) {
+        val id = route?.routeId ?: return@LaunchedEffect
+        if (routePath.first == id) return@LaunchedEffect
+        // 못 받으면 비워 두고 다음에 이 노선을 열 때 다시 시도한다 (그동안은 직선)
+        routePath = ChuncheonBis.routePath(id)?.let { id to it } ?: ("" to emptyList())
+    }
 
     // 메인 지도에 뿌릴 주변 정류장
     var nearby by remember { mutableStateOf<List<BusStop>>(emptyList()) }
@@ -389,13 +415,14 @@ internal fun MapScreen(
     }
 
     /** 노선을 골랐을 때 */
-    fun openRoute(routeId: String, routeNo: String, routeType: String?) {
+    fun openRoute(routeId: String, routeNo: String, routeType: String?, base: BusStop? = null) {
         val origin = if (screen == Screen.Search) searchFrom else screen
         routeFrom = when (origin) {
             Screen.Stop, Screen.StopExpanded -> Screen.Stop
             Screen.Favorites -> Screen.Favorites
             else -> Screen.Main
         }
+        routeBase = base ?: stop.takeIf { screen == Screen.Stop || screen == Screen.StopExpanded }
         routeStops = emptyList()
         buses = emptyList()
         routeDetail = null
@@ -446,6 +473,14 @@ internal fun MapScreen(
                     WidgetStore.removeFavoriteRoute(context, removed.route.routeId)
                     if (route?.routeId == removed.route.routeId) favoriteRoute = false
                 }
+                is FavoriteItem.Trip -> WidgetStore.removeFavoriteTrip(context, removed.key)
+            }
+        }
+        // 편집 중 바꾼 경로 제목
+        val savedTrips = favoriteItems.filterIsInstance<FavoriteItem.Trip>().associate { it.key to it.trip.nickname }
+        draft.filterIsInstance<FavoriteItem.Trip>().forEach { t ->
+            if (savedTrips[t.key] != null && savedTrips[t.key] != t.trip.nickname) {
+                WidgetStore.renameFavoriteTrip(context, t.key, t.trip.nickname)
             }
         }
         WidgetStore.setFavoriteOrder(context, draft.map { it.key })
@@ -547,8 +582,10 @@ internal fun MapScreen(
                 val mapMain = underScreen == Screen.Main || underScreen == Screen.Favorites
                 NaverMapPane(
                     keyId = naverKey,
-                    stop = if (mapMain) BusStop("", "") else stop,
+                    // 노선 창 지도에는 정류장 마커를 따로 그리지 않는다 — 경유 정류장 점만 (누르면 그 정류장으로)
+                    stop = if (mapMain || routeMode) BusStop("", "") else stop,
                     routeStops = if (routeMode) routeStops else emptyList(),
+                    routePath = if (routeMode && routePath.first == route?.routeId) routePath.second else emptyList(),
                     buses = if (routeMode) buses else emptyList(),
                     routeKind = kind,
                     nearbyStops = if (mapMain) nearby else emptyList(),
@@ -645,7 +682,7 @@ internal fun MapScreen(
                         detail = routeDetail,
                         stops = routeStops,
                         buses = buses,
-                        currentNodeId = stop.nodeId,
+                        currentNodeId = routeBase?.nodeId.orEmpty(),
                         loading = routeLoading,
                         error = routeError,
                         updatedAt = updatedAt,
@@ -678,6 +715,28 @@ internal fun MapScreen(
                     listState = favoritesListState, backdrop = favoritesBackdrop,
                     onStop = { openStop(it) },
                     onRoute = { openRoute(it.routeId, it.routeNo, it.routeType) },
+                    activeAlarm = activeAlarm,
+                    onRenameTrip = { renamingTrip = it },
+                    onTrip = { trip ->
+                        if (activeAlarm?.isTrip(trip) == true) {
+                            alarmController.cancel()
+                        } else scope.launch {
+                            // 노선 정류장 목록을 받아 저장된 타는 곳 · 내리는 곳의 위치를 찾는다
+                            val routeStopList = runCatching {
+                                TagoApi.routeStops(apiKey, cityCode, trip.routeId)
+                            }.getOrNull().orEmpty()
+                            val range = trip.indicesIn(routeStopList)
+                            if (range == null) {
+                                Toast.makeText(context,
+                                    if (routeStopList.isEmpty()) "노선 정보를 불러오지 못했어요"
+                                    else "노선이 바뀌어 이 경로를 찾을 수 없어요. 다시 추가해 주세요",
+                                    Toast.LENGTH_SHORT).show()
+                            } else {
+                                alarmController.startAlighting(trip.routeId, trip.routeNo, trip.routeType,
+                                    routeStopList, range.first, range.second)
+                            }
+                        }
+                    },
                     // 편집 중 삭제·순서 변경은 초안에만 반영한다 (저장 전까지 실제로 지우지 않음)
                     onDelete = { removed ->
                         favoritesDraft = favoritesDraft?.filterNot { it.key == removed.key }
@@ -793,6 +852,15 @@ internal fun MapScreen(
                     backdrop = favoritesBackdrop.takeIf { screen == Screen.Favorites }
                 )
             }
+            // 편집 중 경로 줄을 누르면 제목 바꾸기 창 — 바꾼 제목은 초안에만 넣고 저장할 때 반영한다
+            renamingTrip?.let { trip ->
+                RenameTripDialog(trip, onDismiss = { renamingTrip = null }, onSave = { name ->
+                    favoritesDraft = favoritesDraft?.map {
+                        if (it is FavoriteItem.Trip && it.key == trip.key) FavoriteItem.Trip(it.trip.copy(nickname = name)) else it
+                    }
+                    renamingTrip = null
+                })
+            }
             // 즐겨찾기 편집 중에는 같은 자리에 저장·취소 바 (Figma 70:1913). 툴바와 같은 확대/축소로 바뀐다.
             AnimatedVisibility(
                 visible = favoritesEditing && screen == Screen.Favorites,
@@ -814,6 +882,10 @@ internal fun MapScreen(
                     onAccount = {
                         showMenu = false
                         context.startActivity(Intent(context, AccountActivity::class.java))
+                    },
+                    onTripFavorite = {
+                        showMenu = false
+                        context.startActivity(Intent(context, TripFavoriteActivity::class.java))
                     },
                     onPlaceholder = { Toast.makeText(context, "준비 중인 기능입니다", Toast.LENGTH_SHORT).show() },
                     backdrop = favoritesBackdrop.takeIf { screen == Screen.Favorites },
@@ -874,8 +946,8 @@ internal fun MapScreen(
                                 val here = a.stops.getOrNull(
                                     (last - (alarmRemaining ?: last)).coerceIn(0, maxOf(last, 0))
                                 )
-                                if (here != null) stop = BusStop(here.nodeId, here.name, gpsLat = here.lat, gpsLng = here.lng)
-                                openRoute(a.routeId, a.routeNo, a.routeType)
+                                openRoute(a.routeId, a.routeNo, a.routeType,
+                                    base = here?.let { BusStop(it.nodeId, it.name, gpsLat = it.lat, gpsLng = it.lng) })
                             }
                         }
                     }

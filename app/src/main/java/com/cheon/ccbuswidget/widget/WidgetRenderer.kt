@@ -94,12 +94,13 @@ object WidgetRenderer {
                 cityCode = WidgetStore.getCityCode(context),
                 nodeId = config.nodeId
             )
-            fillRows(context, views, config, arrivals, columnsFor(context, manager, appWidgetId))
+            fillRows(context, views, config, arrivals, columnsFor(context, manager, appWidgetId),
+                lightText(context, appWidgetId, config))
             WidgetStore.setLastUpdated(context, appWidgetId, System.currentTimeMillis())
             views.setTextViewText(R.id.updated_at, timeFormat.format(Date()).withSystemFont())
             // buildBase 는 '방금 불러오기 전'의 갱신 시각으로 오래됨 여부를 정해 가림막을 씌운다.
             // 새로 불러왔으니 가림막을 걷는다 (안 걷으면 새로고침이 끝나도 가림막이 다시 떴다)
-            applyOverlay(context, views, appWidgetId, config.darkStyle, Overlay.NONE)
+            applyOverlay(context, views, appWidgetId, lightText(context, appWidgetId, config), Overlay.NONE)
             // 5분 뒤 '오래됨' 표시 예약은 RefreshWorker 가 모든 위젯을 한 번에 건다
         } catch (e: CancellationException) {
             // 작업이 취소된 경우(새 새로고침이 이어받음) 아무것도 그리지 않는다.
@@ -108,7 +109,7 @@ object WidgetRenderer {
         } catch (e: Exception) {
             setMessage(views, e.message ?: "도착 정보를 불러오지 못했습니다")
             // 실패 안내가 가림막에 덮이지 않게 걷는다 (다시 시도는 머리줄 새로고침 버튼)
-            applyOverlay(context, views, appWidgetId, config.darkStyle, Overlay.NONE)
+            applyOverlay(context, views, appWidgetId, lightText(context, appWidgetId, config), Overlay.NONE)
         }
 
         manager.updateAppWidget(appWidgetId, views)
@@ -133,7 +134,7 @@ object WidgetRenderer {
         state: Overlay
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_bus)
-        applyOverlay(context, views, appWidgetId, config?.darkStyle ?: true, state)
+        applyOverlay(context, views, appWidgetId, lightText(context, appWidgetId, config), state)
         runCatching {
             AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(appWidgetId, views)
         }
@@ -147,27 +148,35 @@ object WidgetRenderer {
 
     // ------------------------------------------------------------- 내부 구현
 
+    /** 흰 글자를 쓸지 — 삼성 캘린더 위젯 규칙 (WidgetLook) */
+    private fun lightText(context: Context, appWidgetId: Int, config: WidgetConfig?): Boolean =
+        WidgetLook.lightText(
+            level = config?.transparencyLevel ?: 1,
+            darkTint = config?.darkStyle ?: true,
+            wallpaperLight = WidgetLook.wallpaperLight(context, appWidgetId)
+        )
+
     private fun buildBase(context: Context, appWidgetId: Int, config: WidgetConfig?): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_bus)
-        val dark = config?.darkStyle ?: true
-        val alphaPercent = config?.backgroundAlpha ?: 55
+        val light = lightText(context, appWidgetId, config)
 
         // 색은 res/values/colors.xml 에서 가져온다
         val textColor = ContextCompat.getColor(
-            context, if (dark) R.color.widget_text_dark else R.color.widget_text_light
+            context, if (light) R.color.widget_text_dark else R.color.widget_text_light
         )
         val subColor = ContextCompat.getColor(
-            context, if (dark) R.color.widget_subtext_dark else R.color.widget_subtext_light
+            context, if (light) R.color.widget_subtext_dark else R.color.widget_subtext_light
         )
+        // 배경 색조는 글자색과 따로 — 가장 투명한 단계에서는 글자가 배경화면을 따른다
         val panelColor = ContextCompat.getColor(
-            context, if (dark) R.color.widget_panel_dark else R.color.widget_panel_light
+            context, if (config?.darkStyle ?: true) R.color.widget_panel_dark else R.color.widget_panel_light
         )
 
         applyBackground(
             views = views,
             oneUiBlur = config?.oneUiBlur ?: WidgetStore.isSamsung,
             panelColor = panelColor,
-            alphaPercent = alphaPercent
+            alpha = WidgetLook.backgroundAlpha(config?.transparencyLevel ?: 1)
         )
 
         views.setInt(R.id.btn_refresh, "setColorFilter", subColor)
@@ -197,7 +206,7 @@ object WidgetRenderer {
         // 마지막으로 불러온 지 오래됐으면 가림막을 띄워 둔다
         val last = WidgetStore.getLastUpdated(context, appWidgetId)
         val stale = last > 0L && System.currentTimeMillis() - last >= STALE_AFTER_MS
-        applyOverlay(context, views, appWidgetId, dark, if (stale) Overlay.STALE else Overlay.NONE)
+        applyOverlay(context, views, appWidgetId, light, if (stale) Overlay.STALE else Overlay.NONE)
 
         // 본문 탭 → 정류장 상세 화면(지도 + 전체 노선 도착 정보)
         // 설정을 바꾸려면 위젯을 길게 눌러 재구성하거나 상세 화면의 설정 버튼을 쓴다.
@@ -229,7 +238,7 @@ object WidgetRenderer {
      * 가림막.
      *   새로고침 중  : 20% 가림막 + 도는 표시
      *   오래됨      : 20% 가림막 + 새로고침 아이콘 (누르면 새로고침)
-     * 밝은 위젯에는 흰색, 어두운 위젯에는 검은색을 씌운다.
+     * 흰 글자 위젯에는 흰색, 어두운 글자 위젯에는 검은색을 씌운다 ([dark] = 흰 글자).
      */
     private fun applyOverlay(
         context: Context,
@@ -290,7 +299,7 @@ object WidgetRenderer {
      *
      * One UI Home 7.0+ 는 루트 뷰 ID 가 `@android:id/background` 이고 배경색 알파가
      * 1~254 인 위젯을 만나면, 그 영역의 배경화면을 캡처해 블러 처리한 뒤
-     * 지정한 배경색으로 틴팅해서 깔아 준다. (알파 0 또는 255 면 블러가 꺼진다)
+     * 지정한 배경색으로 틴팅해서 깔아 준다. 255(투명도 0%)면 블러 없는 불투명 판 — 삼성 앱과 같다.
      *
      * 그 외 런처에서는 런처가 아무것도 해주지 않으므로, 앱이 직접 반투명 패널
      * (`R.id.widget_bg`)을 그려서 비슷한 느낌을 낸다.
@@ -299,29 +308,18 @@ object WidgetRenderer {
         views: RemoteViews,
         oneUiBlur: Boolean,
         panelColor: Int,
-        alphaPercent: Int
+        alpha: Int
     ) {
         if (oneUiBlur) {
-            // 런처에게 맡기는 모드: 루트에만 반투명 색을 칠한다
-            val alpha = ((alphaPercent.coerceIn(0, 100) * 255) / 100).coerceIn(1, 254)
-            val tinted = Color.argb(
-                alpha,
-                Color.red(panelColor),
-                Color.green(panelColor),
-                Color.blue(panelColor)
-            )
-            views.setInt(android.R.id.background, "setBackgroundColor", tinted)
+            // 런처에게 맡기는 모드: 루트에만 색을 칠한다
+            views.setInt(android.R.id.background, "setBackgroundColor", (alpha shl 24) or (panelColor and 0xFFFFFF))
             views.setViewVisibility(R.id.widget_bg, android.view.View.GONE)
         } else {
             // 직접 그리는 모드: 루트는 완전 투명, 라운드 패널로 처리
             views.setInt(android.R.id.background, "setBackgroundColor", Color.TRANSPARENT)
             views.setViewVisibility(R.id.widget_bg, android.view.View.VISIBLE)
             views.setInt(R.id.widget_bg, "setColorFilter", panelColor)
-            views.setInt(
-                R.id.widget_bg,
-                "setImageAlpha",
-                (alphaPercent.coerceIn(0, 100) * 255) / 100
-            )
+            views.setInt(R.id.widget_bg, "setImageAlpha", alpha)
         }
     }
 
@@ -350,9 +348,10 @@ object WidgetRenderer {
         views: RemoteViews,
         config: WidgetConfig,
         arrivals: List<BusArrival>,
-        columns: Int
+        columns: Int,
+        /** 흰 글자인지 */
+        dark: Boolean
     ) {
-        val dark = config.darkStyle
         val textColor = ContextCompat.getColor(
             context, if (dark) R.color.widget_text_dark else R.color.widget_text_light
         )

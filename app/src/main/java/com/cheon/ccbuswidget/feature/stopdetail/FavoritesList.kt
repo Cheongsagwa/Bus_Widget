@@ -61,6 +61,8 @@ import com.cheon.ccbuswidget.data.api.TagoApi
 import com.cheon.ccbuswidget.data.model.BusRoute
 import com.cheon.ccbuswidget.data.model.BusStop
 import com.cheon.ccbuswidget.data.model.FavoriteItem
+import com.cheon.ccbuswidget.data.model.FavoriteTrip
+import com.cheon.ccbuswidget.alarm.BusAlarm
 import com.cheon.ccbuswidget.data.model.RouteKind
 import com.cheon.ccbuswidget.ui.theme.Tokens
 import kotlinx.coroutines.CancellationException
@@ -78,6 +80,9 @@ internal fun FavoritesList(
     progress: Float, listState: LazyListState,
     editing: Boolean,
     onStop: (BusStop) -> Unit, onRoute: (BusRoute) -> Unit,
+    activeAlarm: BusAlarm?, onTrip: (FavoriteTrip) -> Unit,
+    /** 편집 중 경로 줄을 눌렀을 때 — 제목(별명) 바꾸기 */
+    onRenameTrip: (FavoriteTrip) -> Unit,
     onDelete: (FavoriteItem) -> Unit,
     onReorder: (List<FavoriteItem>) -> Unit,
     modifier: Modifier = Modifier
@@ -124,7 +129,7 @@ internal fun FavoritesList(
                 Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("아직 즐겨찾기가 없어요", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text("정류장이나 노선에서 별을 눌러 추가해 주세요.", fontSize = 14.sp,
+                    Text("정류장이나 노선에서 별을 눌러 추가해 주세요.\n자주 타는 경로는 메뉴의 '경로추가'에서 넣을 수 있어요.", fontSize = 14.sp,
                         color = colorResource(R.color.search_secondary))
                 }
             }
@@ -189,6 +194,35 @@ internal fun FavoritesList(
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             DeleteButton(editing, "${route.routeNo}번 즐겨찾기 삭제", deleteTint) { onDelete(item) }
+                        }
+                    }
+                    is FavoriteItem.Trip -> {
+                        val trip = item.trip
+                        val alarmOn = activeAlarm?.isTrip(trip) == true
+                        // 평소엔 누르면 하차 알람, 편집 중엔 누르면 제목 바꾸기
+                        Row(Modifier.fillMaxWidth().clickable { if (editing) onRenameTrip(trip) else onTrip(trip) }
+                            .padding(horizontal = lerp(25.dp, 27.dp, progress)).heightIn(min = 56.dp)
+                            .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            RouteBadge(trip.routeNo, trip.routeType, size = 42.dp, textSize = 15.sp)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                // 제목 = 내가 붙인 별명, 부제목 = 경로
+                                val titleSize = lerp(Tokens.Favorites.stopNameCollapsed,
+                                    Tokens.Favorites.stopNameExpanded, progress)
+                                Text(trip.title, fontSize = titleSize, lineHeight = titleSize,
+                                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${trip.fromName} → ${trip.toName}",
+                                    fontSize = 14.sp, lineHeight = 17.sp,
+                                    color = colorResource(R.color.search_secondary),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (!editing) {
+                                Icon(painterResource(if (alarmOn) R.drawable.ic_alarm_on else R.drawable.ic_alarm),
+                                    if (alarmOn) "하차 알람 끄기" else "하차 알람 켜기", Modifier.size(24.dp),
+                                    tint = if (alarmOn) colorResource(R.color.favorite_on) else deleteTint)
+                            }
+                            DeleteButton(editing, "${trip.title} 경로 삭제",
+                                deleteTint) { onDelete(item) }
                         }
                     }
                 }
@@ -260,7 +294,7 @@ private class FavoriteDragState(val listState: LazyListState, val scope: Corouti
         val hit = listState.layoutInfo.visibleItemsInfo
             .firstOrNull { y.toInt() in it.offset until it.offset + it.size } ?: return false
         val k = hit.key as? String ?: return false
-        if (!k.startsWith(FavoriteItem.STOP_PREFIX) && !k.startsWith(FavoriteItem.ROUTE_PREFIX)) return false
+        if (!FavoriteItem.isItemKey(k)) return false
         key = k
         initialOffset = hit.offset
         delta = 0f
@@ -277,8 +311,7 @@ private class FavoriteDragState(val listState: LazyListState, val scope: Corouti
         val target = if (awaitingIndex != null) null else listState.layoutInfo.visibleItemsInfo.firstOrNull {
             val tk = it.key as? String
             // 정류장·노선 구분 없이 어느 줄과도 자리를 바꾼다
-            tk != null && tk != k &&
-                (tk.startsWith(FavoriteItem.STOP_PREFIX) || tk.startsWith(FavoriteItem.ROUTE_PREFIX)) &&
+            tk != null && tk != k && FavoriteItem.isItemKey(tk) &&
                 middle in it.offset until it.offset + it.size
         }
         if (target != null) {

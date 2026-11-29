@@ -53,7 +53,9 @@ internal fun RouteTimetable(
     timetable: Timetable?,
     loading: Boolean,
     fadeSurface: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 기준 정류장의 지난 도착 기록 (어제 · 그저께 · 3일 전) — 시간표 위에 같은 표로 */
+    past: List<TimetableSection> = emptyList()
 ) {
     Box(modifier.fillMaxWidth()) {
         when {
@@ -64,7 +66,7 @@ internal fun RouteTimetable(
                 color = colorResource(R.color.glass_on_surface)
             )
 
-            timetable == null || timetable.isEmpty -> Column(
+            (timetable == null || timetable.isEmpty) && past.isEmpty() -> Column(
                 Modifier.fillMaxWidth().padding(top = Tokens.Timetable.topPadding),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -97,10 +99,10 @@ internal fun RouteTimetable(
                     ),
                     verticalArrangement = Arrangement.spacedBy(Tokens.Timetable.sectionGap)
                 ) {
-                    itemsIndexed(timetable.sections, key = { i, s -> "$i:${s.title}" }) { _, section ->
+                    itemsIndexed(past + timetable?.sections.orEmpty(), key = { i, s -> "$i:${s.title}" }) { _, section ->
                         TimetableCard(section)
                     }
-                    if (timetable.notes.isNotEmpty()) {
+                    if (timetable != null && timetable.notes.isNotEmpty()) {
                         item(key = "notes") {
                             Column {
                                 timetable.notes.forEach { note ->

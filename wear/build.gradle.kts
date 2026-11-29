@@ -21,8 +21,8 @@ android {
         // Wear OS 3 (갤럭시 워치4) 이상
         minSdk = 30
         targetSdk = 36
-        versionCode = 211
-        versionName = "2.1.1"
+        versionCode = rootProject.extra["appVersionCode"] as Int
+        versionName = rootProject.extra["appVersionName"] as String  // version.properties
     }
 
     // 배포용 서명 키 — local.properties 의 release.* 값으로 서명한다 (키 파일 · 비밀번호는 저장소에 올리지 않음).

@@ -205,6 +205,7 @@ internal fun BoxScope.MainMenuPopup(
     onDismiss: () -> Unit,
     onSettings: () -> Unit,
     onAccount: () -> Unit,
+    onTripFavorite: () -> Unit,
     onPlaceholder: () -> Unit,
     backdrop: ContentBackdrop? = null,
     sidePanel: androidx.compose.ui.unit.Dp? = null
@@ -224,7 +225,7 @@ internal fun BoxScope.MainMenuPopup(
         NavigationGlassSurface(shape, glassColor(), Modifier.fillMaxWidth().height(129.dp).glassShadow(shape), backdrop) {
             Row(Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = 24.dp),
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                MenuItem("-", "더미 버튼 1", R.drawable.ic_nav_video, onPlaceholder)
+                MenuItem("경로추가", "경로 즐겨찾기 추가", R.drawable.ic_bookmark_star, onTripFavorite)
                 MenuItem("-", "더미 버튼 2", R.drawable.ic_nav_heart, onPlaceholder)
                 MenuItem("계정설정", "계정 설정", R.drawable.ic_nav_account, onAccount)
                 MenuItem("설정", "설정", R.drawable.ic_nav_settings, onSettings)

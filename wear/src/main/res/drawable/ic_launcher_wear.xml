@@ -1,12 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 워치 앱 아이콘: 흰 원 + 청록 버스 -->
+<!-- 워치 앱 아이콘 — 폰 앱 아이콘과 같은 어두운 원 + 입체 버스 + 신호 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="48" android:viewportHeight="48">
-<path android:fillColor="#FFFFFFFF" android:pathData="M48,24a24,24 0 1,1 -48,0a24,24 0 1,1 48,0z" />
-<group android:scaleX="0.5597" android:scaleY="0.5597" android:translateX="-6.224" android:translateY="-6.084">
-<path android:pathData="M40,29.5 h28 a6,6 0 0 1 6,6 v32.0 a6,6 0 0 1 -6,6 h-28 a6,6 0 0 1 -6,-6 v-32.0 a6,6 0 0 1 6,-6z M34,36.5 h40 M34,55.5 h40" android:strokeWidth="3.2" android:strokeLineJoin="round" android:strokeColor="#FF00B9BE" />
-<path android:pathData="M32.4,35.5 h-3 a2.5,2.5 0 0 0 -2.5,2.5 v6.5 M75.6,35.5 h3 a2.5,2.5 0 0 1 2.5,2.5 v6.5" android:strokeWidth="2.8160000000000003" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeColor="#FF00B9BE" />
-<path android:pathData="M38.5,64.5 a3.0,3.0 0 1 0 6.0,0 a3.0,3.0 0 1 0 -6.0,0zM63.5,64.5 a3.0,3.0 0 1 0 6.0,0 a3.0,3.0 0 1 0 -6.0,0z M38,74.6 v3.5 a1.5,1.5 0 0 0 1.5,1.5 h5 a1.5,1.5 0 0 0 1.5,-1.5 v-3.5z M62,74.6 v3.5 a1.5,1.5 0 0 0 1.5,1.5 h5 a1.5,1.5 0 0 0 1.5,-1.5 v-3.5z" android:fillColor="#FF00B9BE" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp" android:viewportWidth="108" android:viewportHeight="108">
+<path android:pathData="M108,54a54,54 0 1,1 -108,0a54,54 0 1,1 108,0z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="108"><item android:offset="0" android:color="#FF323232"/><item android:offset="1" android:color="#FF151515"/></gradient></aapt:attr></path>
+<group android:pivotX="54" android:pivotY="54" android:scaleX="0.85" android:scaleY="0.85">
+<group android:translateX="-5" android:translateY="9.5">
+<path android:fillType="evenOdd" android:fillColor="#10000000" android:pathData="M44,28 h20 a10,10 0 0 1 10,10 v30 a6,6 0 0 1 -6,6 h-28 a6,6 0 0 1 -6,-6 v-30 a10,10 0 0 1 10,-10 z M41,40 h26 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-26 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z M46,32.5 h16 a1.5,1.5 0 0 1 0,3 h-16 a1.5,1.5 0 0 1 0,-3 z M40.7,65 a2.8,2.8 0 1 0 5.6,0 a2.8,2.8 0 1 0 -5.6,0 z M61.7,65 a2.8,2.8 0 1 0 5.6,0 a2.8,2.8 0 1 0 -5.6,0 z" />
+<path android:fillColor="#10000000" android:pathData="M39,73 h7 v5 a2,2 0 0 1 -2,2 h-3 a2,2 0 0 1 -2,-2 z M62,73 h7 v5 a2,2 0 0 1 -2,2 h-3 a2,2 0 0 1 -2,-2 z" />
+<path android:strokeColor="#10000000" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M34,40 h-3 a2,2 0 0 0 -2,2 v6 M74,40 h3 a2,2 0 0 1 2,2 v6" />
+</group>
+<group android:translateY="4.5"><path android:strokeColor="#10000000" android:strokeWidth="4.2" android:strokeLineCap="round" android:pathData="M74,26 a8,8 0 0 1 8,8 M74,18 a16,16 0 0 1 16,16" /></group>
+<group android:translateX="-5" android:translateY="8.0">
+<path android:fillType="evenOdd" android:fillColor="#18000000" android:pathData="M44,28 h20 a10,10 0 0 1 10,10 v30 a6,6 0 0 1 -6,6 h-28 a6,6 0 0 1 -6,-6 v-30 a10,10 0 0 1 10,-10 z M41,40 h26 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-26 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z M46,32.5 h16 a1.5,1.5 0 0 1 0,3 h-16 a1.5,1.5 0 0 1 0,-3 z M40.7,65 a2.8,2.8 0 1 0 5.6,0 a2.8,2.8 0 1 0 -5.6,0 z M61.7,65 a2.8,2.8 0 1 0 5.6,0 a2.8,2.8 0 1 0 -5.6,0 z" />
+<path android:fillColor="#18000000" android:pathData="M39,73 h7 v5 a2,2 0 0 1 -2,2 h-3 a2,2 0 0 1 -2,-2 z M62,73 h7 v5 a2,2 0 0 1 -2,2 h-3 a2,2 0 0 1 -2,-2 z" />
+<path android:strokeColor="#18000000" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M34,40 h-3 a2,2 0 0 0 -2,2 v6 M74,40 h3 a2,2 0 0 1 2,2 v6" />
+</group>
+<group android:translateY="3.0"><path android:strokeColor="#18000000" android:strokeWidth="4.2" android:strokeLineCap="round" android:pathData="M74,26 a8,8 0 0 1 8,8 M74,18 a16,16 0 0 1 16,16" /></group>
+<group android:translateX="-5" android:translateY="6.6">
+<path android:fillType="evenOdd" android:fillColor="#26000000" android:pathData="M44,28 h20 a10,10 0 0 1 10,10 v30 a6,6 0 0 1 -6,6 h-28 a6,6 0 0 1 -6,-6 v-30 a10,10 0 0 1 10,-10 z M41,40 h26 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-26 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z M46,32.5 h16 a1.5,1.5 0 0 1 0,3 h-16 a1.5,1.5 0 0 1 0,-3 z M40.7,65 a2.8,2.8 0 1 0 5.6,0 a2.8,2.8 0 1 0 -5.6,0 z M61.7,65 a2.8,2.8 0 1 0 5.6,0 a2.8,2.8 0 1 0 -5.6,0 z" />
+<path android:fillColor="#26000000" android:pathData="M39,73 h7 v5 a2,2 0 0 1 -2,2 h-3 a2,2 0 0 1 -2,-2 z M62,73 h7 v5 a2,2 0 0 1 -2,2 h-3 a2,2 0 0 1 -2,-2 z" />
+<path android:strokeColor="#26000000" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M34,40 h-3 a2,2 0 0 0 -2,2 v6 M74,40 h3 a2,2 0 0 1 2,2 v6" />
+</group>
+<group android:translateY="1.6"><path android:strokeColor="#26000000" android:strokeWidth="4.2" android:strokeLineCap="round" android:pathData="M74,26 a8,8 0 0 1 8,8 M74,18 a16,16 0 0 1 16,16" /></group>
+<group android:translateX="-5" android:translateY="5">
+<path android:fillType="evenOdd" android:pathData="M44,28 h20 a10,10 0 0 1 10,10 v30 a6,6 0 0 1 -6,6 h-28 a6,6 0 0 1 -6,-6 v-30 a10,10 0 0 1 10,-10 z M41,40 h26 a2,2 0 0 1 2,2 v12 a2,2 0 0 1 -2,2 h-26 a2,2 0 0 1 -2,-2 v-12 a2,2 0 0 1 2,-2 z M46,32.5 h16 a1.5,1.5 0 0 1 0,3 h-16 a1.5,1.5 0 0 1 0,-3 z M40.7,65 a2.8,2.8 0 1 0 5.6,0 a2.8,2.8 0 1 0 -5.6,0 z M61.7,65 a2.8,2.8 0 1 0 5.6,0 a2.8,2.8 0 1 0 -5.6,0 z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="54" android:startY="28" android:endX="54" android:endY="80"><item android:offset="0" android:color="#FFFFFFFF"/><item android:offset="1" android:color="#FFDADADD"/></gradient></aapt:attr></path>
+<path android:pathData="M39,73 h7 v5 a2,2 0 0 1 -2,2 h-3 a2,2 0 0 1 -2,-2 z M62,73 h7 v5 a2,2 0 0 1 -2,2 h-3 a2,2 0 0 1 -2,-2 z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="54" android:startY="28" android:endX="54" android:endY="80"><item android:offset="0" android:color="#FFFFFFFF"/><item android:offset="1" android:color="#FFDADADD"/></gradient></aapt:attr></path>
+<path android:strokeColor="#FFE8E8EA" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M34,40 h-3 a2,2 0 0 0 -2,2 v6 M74,40 h3 a2,2 0 0 1 2,2 v6" />
+</group>
+<path android:strokeWidth="4.2" android:strokeLineCap="round" android:pathData="M74,26 a8,8 0 0 1 8,8 M74,18 a16,16 0 0 1 16,16"><aapt:attr name="android:strokeColor"><gradient android:type="linear" android:startX="74" android:startY="34" android:endX="90" android:endY="18"><item android:offset="0" android:color="#FF1FA0E8"/><item android:offset="1" android:color="#FF2EE6D6"/></gradient></aapt:attr></path>
 </group>
 </vector>

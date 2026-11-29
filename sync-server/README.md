@@ -21,6 +21,13 @@ npx wrangler kv namespace create FAVORITES
 2번 결과에 나오는 `id = "..."` 값을 `wrangler.toml` 의 `여기에_KV_id_붙여넣기` 자리에 붙여넣습니다.
 
 ```bash
+# 2-1) 과거 도착 기록용 D1 + TAGO 키 (나온 database_id 를 wrangler.toml 에)
+npx wrangler d1 create ccbus-history
+npx wrangler d1 execute ccbus-history --remote --file schema.sql
+npx wrangler secret put TAGO_KEY
+```
+
+```bash
 # 3) 서버 올리기
 npx wrangler deploy
 ```

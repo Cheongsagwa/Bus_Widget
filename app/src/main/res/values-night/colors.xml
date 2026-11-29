@@ -29,5 +29,16 @@
     <color name="timetable_cell">#FF2F2F33</color>
     <color name="timetable_text">#B3FFFFFF</color>
     <!-- 스플래시 배경 (다크 모드). 라이트와 같은 브랜드색으로 두려면 이 줄을 지우면 된다 -->
-    <color name="splash_background">#FF17171A</color>
+    <color name="splash_background">#FF1E1E1E</color>
+
+    <!-- 강조색: 흰 바탕에 검은 글자 -->
+    <color name="app_accent">#FFFFFFFF</color>
+    <color name="app_on_accent">#FF000000</color>
+
+    <!-- One UI 설정 화면 (One UI 9 다크 화면에서 뽑은 색) -->
+    <color name="oneui_background">#FF010101</color>
+    <color name="oneui_card">#FF171719</color>
+    <color name="oneui_divider">#FF373639</color>
+    <color name="oneui_on">#FFEAEAEC</color>
+    <color name="oneui_track">#FF3A3A3C</color>
 </resources>

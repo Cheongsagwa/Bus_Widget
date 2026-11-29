@@ -7,7 +7,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.cheon.ccbuswidget.widget.WidgetLook
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -105,7 +113,7 @@ private fun ConfigureScreen(appWidgetId: Int, onBack: () -> Unit, onSaved: () ->
     var loadingRoutes by remember { mutableStateOf(false) }
     val selectedRoutes = remember { mutableStateListOf<String>() }
 
-    var alpha by remember { mutableStateOf(55f) }
+    var level by remember { mutableStateOf(1f) }
     var darkStyle by remember { mutableStateOf(true) }
     var oneUiBlur by remember { mutableStateOf(WidgetStore.isSamsung) }
     var maxRows by remember { mutableStateOf(4f) }
@@ -121,7 +129,7 @@ private fun ConfigureScreen(appWidgetId: Int, onBack: () -> Unit, onSaved: () ->
             )
             selectedRoutes.clear()
             selectedRoutes.addAll(cfg.routeNumbers)
-            alpha = cfg.backgroundAlpha.toFloat()
+            level = cfg.transparencyLevel.toFloat()
             darkStyle = cfg.darkStyle
             maxRows = cfg.maxRows.toFloat()
             oneUiBlur = cfg.oneUiBlur
@@ -291,14 +299,19 @@ private fun ConfigureScreen(appWidgetId: Int, onBack: () -> Unit, onSaved: () ->
                     onCheckedChange = { oneUiBlur = it }
                 )
                 OneUiDivider()
+                WidgetPreview(
+                    level = level.toInt(),
+                    darkTint = darkStyle,
+                    wallpaperLight = remember { WidgetLook.wallpaperLight(context, appWidgetId) }
+                )
                 OneUiSliderRow(
-                    title = "배경 불투명도",
-                    valueText = "${alpha.toInt()}%",
-                    summary = if (oneUiBlur) "블러 위에 덮이는 색의 진하기입니다 (너무 낮거나 100%면 블러가 꺼집니다)"
-                    else "0% 에 가까울수록 배경화면이 그대로 비칩니다",
-                    value = alpha,
-                    range = if (oneUiBlur) 5f..95f else 0f..100f,
-                    onValueChange = { alpha = it }
+                    title = "배경 투명도",
+                    valueText = "${WidgetLook.transparencyPercent(level.toInt())}%",
+                    summary = "가장 투명한 단계에서는 삼성 앱처럼 배경화면 밝기에 맞춰 글자색이 자동으로 바뀌어요.",
+                    value = level,
+                    range = 0f..3f,
+                    steps = 2,
+                    onValueChange = { level = kotlin.math.round(it) }
                 )
                 OneUiDivider()
                 OneUiSwitchRow(title = "어두운 배경", checked = darkStyle, onCheckedChange = { darkStyle = it })
@@ -326,7 +339,7 @@ private fun ConfigureScreen(appWidgetId: Int, onBack: () -> Unit, onSaved: () ->
                             gpsLat = stop.gpsLat,
                             gpsLng = stop.gpsLng,
                             routeNumbers = selectedRoutes.toList(),
-                            backgroundAlpha = alpha.toInt(),
+                            transparencyLevel = level.toInt(),
                             darkStyle = darkStyle,
                             maxRows = maxRows.toInt(),
                             oneUiBlur = oneUiBlur
@@ -338,5 +351,39 @@ private fun ConfigureScreen(appWidgetId: Int, onBack: () -> Unit, onSaved: () ->
         }
 
         error?.let { OneUiFootnote(it) }
+    }
+}
+
+/**
+ * 실제 위젯과 같은 규칙(WidgetLook)으로 칠한 미리보기.
+ * 가장 투명한 단계의 글자색은 홈 화면이 알려준 배경화면 밝기를 따른다.
+ */
+@Composable
+private fun WidgetPreview(level: Int, darkTint: Boolean, wallpaperLight: Boolean?) {
+    val light = WidgetLook.lightText(level, darkTint, wallpaperLight)
+    val tint = colorResource(if (darkTint) R.color.widget_panel_dark else R.color.widget_panel_light)
+    val text = colorResource(if (light) R.color.widget_text_dark else R.color.widget_text_light)
+    val sub = colorResource(if (light) R.color.widget_subtext_dark else R.color.widget_subtext_light)
+    // 배경화면 대신: 알려진 밝기가 있으면 그 밝기, 없으면 중간 회색
+    val wallpaper = when (wallpaperLight) {
+        true -> Color(0xFFE6E9EE)
+        false -> Color(0xFF2A2F38)
+        null -> Color(0xFF8A8F98)
+    }
+    Box(
+        Modifier.fillMaxWidth().padding(16.dp)
+            .background(wallpaper, RoundedCornerShape(26.dp))
+            .padding(14.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(tint.copy(alpha = WidgetLook.backgroundAlpha(level) / 255f), RoundedCornerShape(22.dp))
+                .padding(horizontal = 18.dp, vertical = 14.dp)
+        ) {
+            Text("정류장", color = text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("3분", color = text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp))
+            Text("2번째 전", color = sub, fontSize = 13.sp)
+        }
     }
 }

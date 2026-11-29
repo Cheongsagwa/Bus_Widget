@@ -73,6 +73,8 @@ import com.cheon.ccbuswidget.alarm.AlarmStore
 import com.cheon.ccbuswidget.alarm.BusAlarm
 import com.cheon.ccbuswidget.data.local.Timetable
 import com.cheon.ccbuswidget.data.local.TimetableStore
+import com.cheon.ccbuswidget.data.local.TimetableSection
+import com.cheon.ccbuswidget.data.sync.ArrivalHistory
 import com.cheon.ccbuswidget.data.model.BusLocation
 import com.cheon.ccbuswidget.data.model.BusModels
 import com.cheon.ccbuswidget.data.model.RouteDetail
@@ -122,6 +124,11 @@ internal fun RouteMorphSheet(
     LaunchedEffect(routeNo, routeId) {
         timetable = TimetableStore.load(context, routeNo, routeId)
         timetableLoading = false
+    }
+    // 기준 정류장의 지난 도착 기록 — 시간표를 펼칠 때만 받는다
+    var past by remember { mutableStateOf<List<TimetableSection>>(emptyList()) }
+    LaunchedEffect(routeId, currentNodeId, showTimetable) {
+        if (showTimetable) past = ArrivalHistory.load(routeId, currentNodeId)
     }
     // 접히면 다음에 펼칠 때는 다시 타임라인부터
     LaunchedEffect(expanded) { if (!expanded) showTimetable = false }
@@ -322,7 +329,8 @@ internal fun RouteMorphSheet(
                     timetable = timetable,
                     loading = timetableLoading,
                     fadeSurface = tint,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    past = past
                 )
             } else {
                 RouteTimeline(

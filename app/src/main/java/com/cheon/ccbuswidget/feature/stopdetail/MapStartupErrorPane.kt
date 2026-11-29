@@ -37,6 +37,6 @@ internal fun MapStartupErrorPane(
             textAlign = TextAlign.Center
         )
         Button(onClick = onRetry) { Text("다시 시도") }
-        TextButton(onClick = onOpenSettings) { Text("API 키 설정") }
+        TextButton(onClick = onOpenSettings) { Text("설정 열기") }
     }
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 스피커 (크게, 소리 물결) — 안내 음성 크기 슬라이더 오른쪽 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M3,9.2h3l4.3,-3.6c0.7,-0.6 1.7,-0.1 1.7,0.8v11.2c0,0.9 -1,1.4 -1.7,0.8L6,14.8H3c-0.6,0 -1,-0.4 -1,-1v-3.6c0,-0.6 0.4,-1 1,-1z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round"
+        android:pathData="M15.2,9.3a3.8,3.8 0 0 1 0,5.4 M18,6.6a7.6,7.6 0 0 1 0,10.8" />
+</vector>

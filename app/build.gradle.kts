@@ -20,8 +20,8 @@ android {
         applicationId = "com.cheon.ccbuswidget"
         minSdk = 26
         targetSdk = 37
-        versionCode = 211
-        versionName = "2.1.1"
+        versionCode = rootProject.extra["appVersionCode"] as Int
+        versionName = rootProject.extra["appVersionName"] as String  // version.properties
 
         // 네이버 아이디로 로그인 (developers.naver.com 에서 발급) · 즐겨찾기 동기화 서버 주소 (sync-server)
         buildConfigField("String", "NAVER_CLIENT_ID", "\"${localProp("naver.client.id")}\"")

@@ -156,8 +156,9 @@ internal fun MorphingSheet(
         val baseHeight = if (minHeight == null) peek else lerp(peek, minHeight, m)
         val shape = RoundedCornerShape(lerp(Tokens.Sheet.cornerRadius, 0.dp, p))
         // 먼저 지도를 더 흐리게 만들고, 후반부에 불투명 배경으로 부드럽게 채운다.
+        // 가로모드 왼쪽 칸은 다 펼쳐도 지도 블러가 비치는 유리 그대로 둔다 (흰·검은 배경으로 덮지 않음).
         val opacityProgress = ((p - 0.25f) / 0.75f).coerceIn(0f, 1f)
-        val tint = lerpColor(collapsedTint, expandedTint,
+        val tint = if (sidePanel != null) collapsedTint else lerpColor(collapsedTint, expandedTint,
             opacityProgress * opacityProgress * (3f - 2f * opacityProgress))
 
         val dragState = rememberDraggableState { delta ->

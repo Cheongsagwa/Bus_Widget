@@ -101,8 +101,9 @@ data class WidgetConfig(
     val gpsLng: Double? = null,
     /** 사용자가 고른 노선 번호들 (표시 순서 유지) */
     val routeNumbers: List<String>,
-    /** 0(완전 투명) ~ 100(불투명) */
-    val backgroundAlpha: Int = 55,
+    /** 배경 투명도 단계 0~3 (99% · 70% · 35% · 0%) — widget/WidgetLook */
+    val transparencyLevel: Int = 1,
+    /** 배경 색조가 어두운지 (글자색도 이걸 따른다. 가장 투명한 단계에서는 배경화면 밝기) */
     val darkStyle: Boolean = true,
     val maxRows: Int = 4,
     /**

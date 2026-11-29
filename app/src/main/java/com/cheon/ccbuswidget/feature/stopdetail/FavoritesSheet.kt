@@ -22,6 +22,8 @@ import com.cheon.ccbuswidget.R
 import com.cheon.ccbuswidget.data.model.BusRoute
 import com.cheon.ccbuswidget.data.model.BusStop
 import com.cheon.ccbuswidget.data.model.FavoriteItem
+import com.cheon.ccbuswidget.data.model.FavoriteTrip
+import com.cheon.ccbuswidget.alarm.BusAlarm
 import com.cheon.ccbuswidget.ui.theme.Tokens
 
 /**
@@ -39,6 +41,11 @@ internal fun FavoritesSheet(
     items: List<FavoriteItem>, apiKey: String, cityCode: String,
     listState: LazyListState, backdrop: ContentBackdrop,
     onStop: (BusStop) -> Unit, onRoute: (BusRoute) -> Unit,
+    /** 지금 켜진 알람 (경로 줄에 '알람 켜짐' 표시) */
+    activeAlarm: BusAlarm?,
+    /** 경로 즐겨찾기를 눌렀을 때 — 하차 알람을 켜거나 끈다 */
+    onTrip: (FavoriteTrip) -> Unit,
+    onRenameTrip: (FavoriteTrip) -> Unit,
     onDelete: (FavoriteItem) -> Unit,
     onReorder: (List<FavoriteItem>) -> Unit,
     /** 접힌 창을 아래로 쓸어내렸을 때 — 뒤로가기와 같다 (정류장·노선 창과 같은 원리) */
@@ -87,7 +94,7 @@ internal fun FavoritesSheet(
         }
     ) { p, _ ->
         FavoritesList(items, apiKey, cityCode, p, listState, editing,
-            onStop, onRoute, onDelete, onReorder,
+            onStop, onRoute, activeAlarm, onTrip, onRenameTrip, onDelete, onReorder,
             Modifier.fillMaxWidth().weight(1f))
     }
 }

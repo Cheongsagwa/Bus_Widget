@@ -44,7 +44,10 @@ class BusWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    /** 사용자가 위젯 크기를 바꾸면 열 수가 달라질 수 있으므로 다시 그린다 */
+    /**
+     * 위젯 크기가 바뀌면(열 수) · 배경화면이 바뀌면(One UI 홈이 semIsWallpaperLight 를 바꿔 넣음 →
+     * 가장 투명한 단계의 글자색) 다시 그린다
+     */
     override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,

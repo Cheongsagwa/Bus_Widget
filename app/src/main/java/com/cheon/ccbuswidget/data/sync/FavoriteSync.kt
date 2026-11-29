@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.cheon.ccbuswidget.BuildConfig
 import com.cheon.ccbuswidget.data.local.WidgetStore
 import com.cheon.ccbuswidget.data.local.WidgetStore.FavoritesSnapshot
+import com.cheon.ccbuswidget.data.model.FavoriteTrip
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -90,7 +91,7 @@ object FavoriteSync {
                 }
                 if (merged != remote) push(context, merged)
                 NaverAccount.markSynced(context)
-                merged.stops.size + merged.routes.size
+                merged.stops.size + merged.routes.size + merged.trips.size
             }
         }
     }
@@ -134,9 +135,11 @@ object FavoriteSync {
                     val ids = a.map { it.substringBefore("|") }.toSet()
                     return a + b.filterNot { it.substringBefore("|") in ids }
                 }
+                val tripIds = local.trips.map(FavoriteTrip::idOf).toSet()
                 FavoritesSnapshot(
                     stops = union(local.stops, remote.stops),
                     routes = union(local.routes, remote.routes),
+                    trips = local.trips + remote.trips.filterNot { FavoriteTrip.idOf(it) in tripIds },
                     order = local.order + remote.order.filterNot { it in local.order }
                 )
             }
@@ -154,7 +157,9 @@ object FavoriteSync {
             stops = o.optJSONArray("stops").strings().toSet(),
             routes = o.optJSONArray("routes").strings().toSet(),
             order = o.optJSONArray("order").strings(),
-            history = o.optJSONArray("history").strings()
+            history = o.optJSONArray("history").strings(),
+            // 예전 서버는 trips 를 모른다 → 없으면 빈 목록 (이 기기 것이 그대로 남는다)
+            trips = o.optJSONArray("trips").strings().toSet()
         )
     }
 
@@ -164,6 +169,7 @@ object FavoriteSync {
             .put("routes", JSONArray(s.routes.toList()))
             .put("order", JSONArray(s.order))
             .put("history", JSONArray(s.history))
+            .put("trips", JSONArray(s.trips.toList()))
             .toString()
         call(context) { it.put(body.toRequestBody(jsonType)) }
     }

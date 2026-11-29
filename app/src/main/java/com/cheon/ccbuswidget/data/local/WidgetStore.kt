@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import com.cheon.ccbuswidget.data.model.BusRoute
 import com.cheon.ccbuswidget.data.model.BusStop
 import com.cheon.ccbuswidget.data.model.FavoriteItem
+import com.cheon.ccbuswidget.data.model.FavoriteTrip
 import com.cheon.ccbuswidget.data.model.SearchHistoryItem
 import com.cheon.ccbuswidget.data.model.WidgetConfig
 
@@ -86,7 +87,8 @@ object WidgetStore {
         val unranked = Int.MAX_VALUE
         val items: List<FavoriteItem> =
             getFavorites(context).map { FavoriteItem.Stop(it) } +
-                getFavoriteRoutes(context).map { FavoriteItem.Route(it) }
+                getFavoriteRoutes(context).map { FavoriteItem.Route(it) } +
+                getFavoriteTrips(context).map { FavoriteItem.Trip(it) }
         // sortedBy 는 안정 정렬이라 순서에 없는 것끼리는 위의 정류장 → 노선 순서가 유지된다
         return items.sortedBy { rank[it.key] ?: unranked }
     }
@@ -207,6 +209,44 @@ object WidgetStore {
         return nowOn
     }
 
+    // ---- 경로 즐겨찾기 (정류장 → 정류장) -----------------------------------
+
+    private const val KEY_FAVORITE_TRIPS = "favorite_trips"
+
+    /** [FavoriteTrip.encode] 한 줄씩 저장 */
+    fun getFavoriteTrips(context: Context): List<FavoriteTrip> =
+        prefs(context).getStringSet(KEY_FAVORITE_TRIPS, emptySet()).orEmpty()
+            .mapNotNull(FavoriteTrip::decode)
+            .inOrder(readOrder(context), { it.key }, { it.routeNo + it.fromName })
+
+    /** 경로를 즐겨찾기에 넣는다. 이미 있으면 false */
+    fun addFavoriteTrip(context: Context, trip: FavoriteTrip): Boolean {
+        val p = prefs(context)
+        val current = p.getStringSet(KEY_FAVORITE_TRIPS, emptySet()).orEmpty().toMutableSet()
+        if (current.any { FavoriteTrip.idOf(it) == trip.key }) return false
+        current.add(trip.encode())
+        p.edit { putStringSet(KEY_FAVORITE_TRIPS, current) }
+        return true
+    }
+
+    /** 경로 즐겨찾기의 제목(별명)을 바꾼다 */
+    fun renameFavoriteTrip(context: Context, key: String, nickname: String) {
+        val p = prefs(context)
+        val current = p.getStringSet(KEY_FAVORITE_TRIPS, emptySet()).orEmpty().map { line ->
+            val trip = FavoriteTrip.decode(line)
+            if (trip?.key == key) trip.copy(nickname = nickname.trim()).encode() else line
+        }.toSet()
+        p.edit { putStringSet(KEY_FAVORITE_TRIPS, current) }
+    }
+
+    fun removeFavoriteTrip(context: Context, key: String) {
+        val p = prefs(context)
+        val current = p.getStringSet(KEY_FAVORITE_TRIPS, emptySet()).orEmpty()
+            .filterNot { FavoriteTrip.idOf(it) == key }.toSet()
+        p.edit { putStringSet(KEY_FAVORITE_TRIPS, current) }
+        removeFromOrder(context, key)
+    }
+
     // ---- 계정 동기화 (네이버 로그인) ---------------------------------------
 
     /**
@@ -218,9 +258,11 @@ object WidgetStore {
         val routes: Set<String>,
         val order: List<String>,
         /** 검색 기록 원본 줄 (최근 것이 앞) */
-        val history: List<String> = emptyList()
+        val history: List<String> = emptyList(),
+        /** 경로 즐겨찾기 원본 줄 ([FavoriteTrip.encode]) */
+        val trips: Set<String> = emptySet()
     ) {
-        val isEmpty: Boolean get() = stops.isEmpty() && routes.isEmpty()
+        val isEmpty: Boolean get() = stops.isEmpty() && routes.isEmpty() && trips.isEmpty()
     }
 
     fun favoritesSnapshot(context: Context): FavoritesSnapshot {
@@ -229,7 +271,8 @@ object WidgetStore {
             stops = p.getStringSet(KEY_FAVORITES, emptySet()).orEmpty().toSet(),
             routes = p.getStringSet(KEY_FAVORITE_ROUTES, emptySet()).orEmpty().toSet(),
             order = readOrder(context),
-            history = rawHistory(context)
+            history = rawHistory(context),
+            trips = p.getStringSet(KEY_FAVORITE_TRIPS, emptySet()).orEmpty().toSet()
         )
     }
 
@@ -238,6 +281,7 @@ object WidgetStore {
         prefs(context).edit {
             putStringSet(KEY_FAVORITES, snapshot.stops)
             putStringSet(KEY_FAVORITE_ROUTES, snapshot.routes)
+            putStringSet(KEY_FAVORITE_TRIPS, snapshot.trips)
             putString(KEY_FAVORITE_ORDER, snapshot.order.joinToString("\n"))
             putString(KEY_SEARCH_HISTORY, snapshot.history.take(SEARCH_HISTORY_MAX).joinToString("\n"))
         }
@@ -246,6 +290,7 @@ object WidgetStore {
     /** 동기화 대상(즐겨찾기 · 검색 기록) 값이 바뀌었는지 (동기화가 이 키들만 지켜본다) */
     fun isFavoritesKey(key: String?): Boolean =
         key == KEY_FAVORITES || key == KEY_FAVORITE_ROUTES || key == KEY_FAVORITE_ORDER ||
+            key == KEY_FAVORITE_TRIPS ||
             key == KEY_SEARCH_HISTORY
 
     /** 즐겨찾기가 바뀔 때 알림을 받는다. [listener] 는 호출하는 쪽이 계속 들고 있어야 한다. */
@@ -341,7 +386,8 @@ object WidgetStore {
             putString("w_${id}_lat", config.gpsLat?.toString())
             putString("w_${id}_lng", config.gpsLng?.toString())
             putString("w_${id}_routes", config.routeNumbers.joinToString("|"))
-            putInt("w_${id}_alpha", config.backgroundAlpha)
+            putInt("w_${id}_level", config.transparencyLevel)
+            remove("w_${id}_alpha")
             putBoolean("w_${id}_dark", config.darkStyle)
             putInt("w_${id}_rows", config.maxRows)
             putBoolean("w_${id}_blur", config.oneUiBlur)
@@ -359,7 +405,9 @@ object WidgetStore {
             gpsLng = p.getString("w_${appWidgetId}_lng", null)?.toDoubleOrNull(),
             routeNumbers = p.getString("w_${appWidgetId}_routes", "")
                 .orEmpty().split("|").filter { it.isNotBlank() },
-            backgroundAlpha = p.getInt("w_${appWidgetId}_alpha", 55),
+            // 예전 버전은 불투명도(0~100%)로 저장했다 → 가장 가까운 단계로
+            transparencyLevel = if (p.contains("w_${appWidgetId}_level")) p.getInt("w_${appWidgetId}_level", 1)
+                else com.cheon.ccbuswidget.widget.WidgetLook.levelFromOpacityPercent(p.getInt("w_${appWidgetId}_alpha", 55)),
             darkStyle = p.getBoolean("w_${appWidgetId}_dark", true),
             maxRows = p.getInt("w_${appWidgetId}_rows", 4),
             oneUiBlur = p.getBoolean("w_${appWidgetId}_blur", isSamsung)
@@ -374,6 +422,7 @@ object WidgetStore {
             remove("w_${appWidgetId}_lng")
             remove("w_${appWidgetId}_routes")
             remove("w_${appWidgetId}_alpha")
+            remove("w_${appWidgetId}_level")
             remove("w_${appWidgetId}_dark")
             remove("w_${appWidgetId}_rows")
             remove("w_${appWidgetId}_blur")

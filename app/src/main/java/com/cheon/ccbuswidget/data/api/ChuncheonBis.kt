@@ -4,9 +4,12 @@ import com.cheon.ccbuswidget.data.model.BusArrival
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
@@ -16,7 +19,8 @@ import java.util.concurrent.TimeUnit
  */
 object ChuncheonBis {
 
-    private const val BASE = "https://ccbus.chuncheon.go.kr/rest/api/v1/rbs/operation/route"
+    private const val BIS_HOST = "https://ccbus.chuncheon.go.kr"
+    private const val BASE = "$BIS_HOST/rest/api/v1/rbs/operation/route"
     private const val TTL_MS = 10_000L
 
     private val client: OkHttpClient by lazy {
@@ -89,6 +93,51 @@ object ChuncheonBis {
         }
         synchronized(cache) { cache[routeId] = now to list }
         return list
+    }
+
+    /** routeId(숫자) → 노선이 실제로 달리는 도로 좌표 (위도, 경도). 노선 모양은 거의 안 바뀌어 앱이 켜져 있는 동안 둔다 */
+    private val pathCache = HashMap<String, List<Pair<Double, Double>>>()
+
+    /**
+     * 노선이 실제로 달리는 도로 모양 (시청 BIS 지도가 그리는 선).
+     * 도로 구간(link)들을 순서대로 이어 붙인 좌표를 돌려준다. 춘천 노선이 아니거나 못 받으면 null
+     * → 그때는 정류장끼리 직선으로 잇는다.
+     */
+    suspend fun routePath(routeId: String): List<Pair<Double, Double>>? = withContext(Dispatchers.IO) {
+        if (!routeId.startsWith("CCB")) return@withContext null
+        val id = digits(routeId) ?: return@withContext null
+        synchronized(pathCache) { pathCache[id] }?.let { return@withContext it }
+        runCatching {
+            val request = Request.Builder()
+                .url("${BIS_HOST}/rest/api/v1/rbs/route/link/all?entity.entityId=$id")
+                .header("Accept", "application/json").build()
+            val body = client.newCall(request).execute().use { res ->
+                if (!res.isSuccessful) throw IllegalStateException("HTTP ${res.code}")
+                res.body.string()
+            }
+            val features = JSONObject(body).optJSONArray("features") ?: JSONArray()
+            val links = (0 until features.length()).map { features.getJSONObject(it) }
+                .sortedBy { it.optJSONObject("properties")?.optInt("linkOrder", 0) ?: 0 }
+            val points = ArrayList<Pair<Double, Double>>()
+            links.forEach { link ->
+                val geometry = link.optJSONObject("geometry") ?: return@forEach
+                val coords = geometry.optJSONArray("coordinates") ?: return@forEach
+                // LineString: [[lng, lat], …] / MultiLineString: [[[lng, lat], …], …]
+                val lines = if (geometry.optString("type") == "LineString") listOf(coords)
+                    else (0 until coords.length()).mapNotNull { coords.optJSONArray(it) }
+                lines.forEach { line ->
+                    for (i in 0 until line.length()) {
+                        val p = line.optJSONArray(i) ?: continue
+                        val lng = p.optDouble(0)
+                        val lat = p.optDouble(1)
+                        if (lat.isNaN() || lng.isNaN()) continue
+                        // 구간끼리 맞닿는 점이 겹치면 하나만
+                        if (points.lastOrNull() != lat to lng) points.add(lat to lng)
+                    }
+                }
+            }
+            points.takeIf { it.size >= 2 }
+        }.getOrNull()?.also { synchronized(pathCache) { pathCache[id] = it } }
     }
 
     private fun digits(id: String): String? = id.filter { it.isDigit() }.takeIf { it.isNotEmpty() }

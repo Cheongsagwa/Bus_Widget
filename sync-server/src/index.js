@@ -4,20 +4,33 @@
  * 앱이 네이버 로그인으로 받은 access token 을 Authorization 헤더에 실어 보내면,
  * 네이버에 그 토큰이 누구 것인지 물어보고(회원 id), 그 id 칸에 즐겨찾기를 저장/조회한다.
  *
- *   GET    /favorites   → 저장된 즐겨찾기 · 검색 기록 ({stops, routes, order, history, updatedAt})
- *   PUT    /favorites   → 저장 (본문: {stops, routes, order, history})
+ *   GET    /favorites   → 저장된 즐겨찾기 · 검색 기록 ({stops, routes, trips, order, history, updatedAt})
+ *   PUT    /favorites   → 저장 (본문: {stops, routes, trips, order, history})
  *   DELETE /favorites   → 저장된 즐겨찾기 삭제 (계정 연결 해제 시)
+ *   GET    /history?route=…&node=…  → 그 정류장의 어제 · 그저께 · 3일 전 도착 시각 (로그인 필요 없음, history.js)
+ *
+ * 1분마다 예약 작업이 즐겨찾기한 춘천 노선의 도착 시각을 모은다 (history.js).
  *
  * 네이버 회원 id 는 앱마다 다르게 발급되므로, 다른 앱에서 받은 토큰으로는 이 앱 사용자의 칸을 읽을 수 없다.
  */
 
-const EMPTY = { stops: [], routes: [], order: [], history: [], updatedAt: 0 };
+import { collect, history, syncWatch, clearWatch } from "./history.js";
+
+const EMPTY = { stops: [], routes: [], trips: [], order: [], history: [], updatedAt: 0 };
 const MAX_BODY = 100_000; // 즐겨찾기 JSON 최대 크기 (넉넉하게 100KB)
 const MAX_ITEMS = 500;
 
 export default {
-  async fetch(request, env) {
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(collect(env));
+  },
+
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === "/history" && request.method === "GET") {
+      const r = await history(env, url.searchParams);
+      return json(r.body, r.status);
+    }
     if (url.pathname !== "/favorites") return json({ error: "not_found" }, 404);
 
     const auth = request.headers.get("Authorization") || "";
@@ -39,6 +52,10 @@ export default {
     switch (request.method) {
       case "GET": {
         const saved = await env.FAVORITES.get(key);
+        // 이미 저장돼 있던 즐겨찾기 노선도 도착 기록 대상에 올린다
+        if (saved) {
+          ctx.waitUntil(Promise.resolve().then(() => syncWatch(env.HISTORY, userId, JSON.parse(saved).routes)).catch(() => {}));
+        }
         return new Response(saved || JSON.stringify(EMPTY), { headers: JSON_HEADERS });
       }
       case "PUT": {
@@ -53,15 +70,18 @@ export default {
         const clean = {
           stops: strings(data.stops),
           routes: strings(data.routes),
+          trips: strings(data.trips), // 경로 즐겨찾기 (정류장 → 정류장)
           order: strings(data.order),
           history: strings(data.history).slice(0, 50),
           updatedAt: Date.now(),
         };
         await env.FAVORITES.put(key, JSON.stringify(clean));
+        ctx.waitUntil(syncWatch(env.HISTORY, userId, clean.routes).catch(() => {}));
         return json({ ok: true, updatedAt: clean.updatedAt });
       }
       case "DELETE": {
         await env.FAVORITES.delete(key);
+        ctx.waitUntil(clearWatch(env.HISTORY, userId).catch(() => {}));
         return json({ ok: true });
       }
       default:

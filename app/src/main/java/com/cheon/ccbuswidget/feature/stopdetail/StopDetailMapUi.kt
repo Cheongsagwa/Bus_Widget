@@ -489,6 +489,8 @@ internal fun NaverMapPane(
     keyId: String,
     stop: BusStop,
     routeStops: List<RouteStop>,
+    /** 노선이 실제로 달리는 도로 좌표 (위도, 경도). 비어 있으면 정류장끼리 직선으로 잇는다 */
+    routePath: List<Pair<Double, Double>>,
     buses: List<BusLocation>,
     routeKind: RouteKind?,
     nearbyStops: List<BusStop>,
@@ -793,17 +795,20 @@ internal fun NaverMapPane(
 
     // 2) 노선 경로 · 경유 정류장 · 지금 보고 있는 정류장
     // nightMode 도 키에 넣어 라이트/다크 전환 때 정류장 이름 색을 다시 칠한다
-    LaunchedEffect(naverMap, stop.nodeId, stop.gpsLat, routeStops, routeKind, nightMode) {
+    LaunchedEffect(naverMap, stop.nodeId, stop.gpsLat, routeStops, routePath, routeKind, nightMode) {
         val map = naverMap ?: return@LaunchedEffect
 
         routeOverlays.forEach { it.map = null }
         routeOverlays.clear()
 
-        val path = routeStops.mapNotNull { rs ->
+        val stopPath = routeStops.mapNotNull { rs ->
             val la = rs.lat
             val ln = rs.lng
             if (la != null && ln != null) LatLng(la, ln) else null
         }
+        // 시청 BIS 의 실제 도로 모양이 있으면 그걸로, 없으면 정류장끼리 직선
+        val path = if (routePath.size >= 2 && stopPath.size >= 2) routePath.map { (la, ln) -> LatLng(la, ln) }
+            else stopPath
 
         if (path.size >= 2) {
             routeOverlays += PathOverlay().apply {
@@ -831,6 +836,11 @@ internal fun NaverMapPane(
                     // 축소하면 점이 너무 많아 정신없다. 일정 줌 이상에서만 보인다
                     minZoom = Tokens.Map.ROUTE_STOP_MIN_ZOOM
                     isMinZoomInclusive = true
+                    // 누르면 그 정류장의 도착정보 창으로
+                    setOnClickListener {
+                        onStopPick(BusStop(rs.nodeId, rs.nodeName, rs.nodeNo, la, ln))
+                        true
+                    }
                     this.map = map
                 }
             }

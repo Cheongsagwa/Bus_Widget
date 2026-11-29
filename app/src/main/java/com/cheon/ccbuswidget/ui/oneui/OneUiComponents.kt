@@ -2,7 +2,12 @@ package com.cheon.ccbuswidget.ui.oneui
 // 설정 · 계정 화면용 One UI 스타일 부품 (앱 지도 화면과 같은 색 · 버튼 · 아이콘을 쓴다)
 import com.cheon.ccbuswidget.ui.Haptics
 import com.cheon.ccbuswidget.ui.rememberHaptic
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +15,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,38 +32,52 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.cheon.ccbuswidget.R
 import com.cheon.ccbuswidget.feature.stopdetail.RoundFloatingButton
 import com.cheon.ccbuswidget.ui.theme.Tokens
 
 /** One UI 설정 화면 치수 */
-private object OneUi {
+internal object OneUi {
     val sidePadding = 12.dp
     val cardCorner = 26.dp
     val rowPaddingH = 20.dp
@@ -94,7 +115,7 @@ fun OneUiScreen(
             ((scroll.value - start) / (end - start)).coerceIn(0f, 1f)
         }
     }
-    val surface = colorResource(R.color.expanded_surface)
+    val surface = colorResource(R.color.oneui_background)
     Box(Modifier.fillMaxSize().background(surface)) {
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll)
@@ -165,7 +186,7 @@ fun OneUiCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(OneUi.cardCorner))
-            .background(colorResource(R.color.expanded_button)),
+            .background(colorResource(R.color.oneui_card)),
         content = content
     )
 }
@@ -178,7 +199,7 @@ fun OneUiDivider(inset: Boolean = false) {
             .padding(start = if (inset) OneUi.rowPaddingH + OneUi.iconBox + 14.dp else OneUi.rowPaddingH,
                 end = OneUi.rowPaddingH)
             .height(1.dp)
-            .background(colorResource(R.color.divider))
+            .background(colorResource(R.color.oneui_divider))
     )
 }
 
@@ -214,7 +235,7 @@ fun OneUiRow(
         if (iconRes != null) {
             Box(
                 Modifier.size(OneUi.iconBox)
-                    .background(colorResource(R.color.expanded_surface), CircleShape),
+                    .background(colorResource(R.color.oneui_background), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(painterResource(iconRes), null, tint = iconTint, modifier = Modifier.size(OneUi.iconSize))
@@ -281,7 +302,7 @@ fun OneUiTextField(
                 Box(
                     Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(colorResource(R.color.expanded_surface))
+                        .background(colorResource(R.color.oneui_background))
                         .padding(horizontal = 16.dp, vertical = 13.dp)
                 ) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
@@ -303,14 +324,14 @@ fun OneUiButton(
     enabled: Boolean = true,
     filled: Boolean = true,
     color: Color = colorResource(R.color.app_accent),
-    contentColor: Color = Color.White
+    contentColor: Color = colorResource(R.color.app_on_accent)
 ) {
     val buzz = rememberHaptic()
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp)
             .height(52.dp)
             .clip(RoundedCornerShape(26.dp))
-            .background(if (filled) color else colorResource(R.color.expanded_button))
+            .background(if (filled) color else colorResource(R.color.oneui_card))
             .clickable(enabled = enabled) {
                 buzz(Haptics.Kind.Tap)
                 onClick()
@@ -340,33 +361,41 @@ fun OneUiFootnote(text: String) {
     )
 }
 
-/** 켜고 끄는 줄 (One UI 스위치 — 켜지면 강조색) */
+/** 켜고 끄는 줄 (One UI 스위치) */
 @Composable
 fun OneUiSwitchRow(title: String, summary: String? = null, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val accent = colorResource(R.color.app_accent)
     val buzz = rememberHaptic()
-    val change: (Boolean) -> Unit = { on ->
-        buzz(if (on) Haptics.Kind.On else Haptics.Kind.Off)
-        onCheckedChange(on)
-    }
     OneUiRow(
         title = title,
         summary = summary,
-        onClick = { change(!checked) },
+        onClick = {
+            buzz(if (!checked) Haptics.Kind.On else Haptics.Kind.Off)
+            onCheckedChange(!checked)
+        },
         haptic = null,
-        trailing = {
-            Switch(
-                checked = checked,
-                onCheckedChange = change,
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = accent,
-                    checkedThumbColor = Color.White,
-                    uncheckedTrackColor = colorResource(R.color.expanded_surface),
-                    uncheckedBorderColor = colorResource(R.color.divider)
-                )
-            )
-        }
+        // 줄 전체가 눌리므로 스위치는 모양만 그린다
+        trailing = { OneUiSwitch(checked) }
     )
+}
+
+/**
+ * One UI 9 스위치 — 알약 막대 + 둥근 손잡이.
+ * 켜지면 막대가 글자색(다크: 흰색 / 라이트: 검정)으로 차고 손잡이는 카드색으로 오른쪽에 붙는다.
+ */
+@Composable
+fun OneUiSwitch(checked: Boolean, modifier: Modifier = Modifier) {
+    val on = colorResource(R.color.oneui_on)
+    val card = colorResource(R.color.oneui_card)
+    val offTrack = colorResource(R.color.oneui_track)
+    val progress by animateFloatAsState(if (checked) 1f else 0f, tween(200), label = "switch")
+    Canvas(modifier.size(width = 38.dp, height = 23.dp)) {
+        val r = size.height / 2
+        val track = lerp(offTrack, on, progress)
+        drawRoundRect(track, cornerRadius = CornerRadius(r, r))
+        val thumbR = r - 2.5.dp.toPx()
+        val cx = r + (size.width - 2 * r) * progress
+        drawCircle(card, thumbR, Offset(cx, r))
+    }
 }
 
 /** 값을 밀어서 고르는 줄 — 제목 오른쪽에 지금 값, 아래에 막대 */
@@ -380,7 +409,6 @@ fun OneUiSliderRow(
     steps: Int = 0,
     onValueChange: (Float) -> Unit
 ) {
-    val accent = colorResource(R.color.app_accent)
     val buzz = rememberHaptic()
     // 칸이 있는 슬라이더는 한 칸 넘어갈 때마다 '톡'
     val stepOf: (Float) -> Int = { v ->
@@ -391,28 +419,86 @@ fun OneUiSliderRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, modifier = Modifier.weight(1f), fontSize = OneUi.rowTitle,
                 color = colorResource(R.color.glass_on_surface))
-            Text(valueText, fontSize = OneUi.rowSummary, fontWeight = FontWeight.SemiBold, color = accent)
+            Text(valueText, fontSize = OneUi.rowSummary, fontWeight = FontWeight.SemiBold,
+                color = colorResource(R.color.search_secondary))
         }
         if (!summary.isNullOrBlank()) {
             Text(summary, modifier = Modifier.padding(top = 2.dp), fontSize = OneUi.rowSummary,
                 lineHeight = 19.sp, color = colorResource(R.color.search_secondary))
         }
-        Slider(
+        OneUiSlider(
             value = value,
+            range = range,
+            steps = steps,
+            modifier = Modifier.padding(top = 10.dp),
             onValueChange = { v ->
                 if (steps > 0 && stepOf(v) != stepOf(value)) buzz(Haptics.Kind.Tick)
                 onValueChange(v)
-            },
-            valueRange = range,
-            steps = steps,
-            colors = SliderDefaults.colors(
-                thumbColor = accent,
-                activeTrackColor = accent,
-                inactiveTrackColor = colorResource(R.color.expanded_surface),
-                activeTickColor = Color.White.copy(alpha = 0.6f),
-                inactiveTickColor = colorResource(R.color.divider)
-            )
+            }
         )
+    }
+}
+
+/**
+ * One UI 9 슬라이더 — 두꺼운 알약 막대, 지나온 쪽은 글자색으로 채우고
+ * 손잡이는 글자색 테두리 + 카드색 속. 눌러서 바로 옮기거나 끌어서 고른다.
+ */
+@Composable
+fun OneUiSlider(
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    steps: Int = 0
+) {
+    val on = colorResource(R.color.oneui_on)
+    val card = colorResource(R.color.oneui_card)
+    val inactive = colorResource(R.color.oneui_track)
+    val span = range.endInclusive - range.start
+    val fraction = if (span == 0f) 0f else ((value - range.start) / span).coerceIn(0f, 1f)
+    val change by rememberUpdatedState(onValueChange)
+    val density = LocalDensity.current
+    val thumbR = with(density) { 10.dp.toPx() }
+
+    fun valueAt(x: Float, width: Float): Float {
+        val f = ((x - thumbR) / (width - 2 * thumbR)).coerceIn(0f, 1f)
+        val snapped = if (steps > 0) kotlin.math.round(f * (steps + 1)) / (steps + 1) else f
+        return range.start + snapped * span
+    }
+
+    Canvas(
+        modifier.fillMaxWidth().height(32.dp)
+            .pointerInput(range, steps) {
+                detectTapGestures { change(valueAt(it.x, size.width.toFloat())) }
+            }
+            .pointerInput(range, steps) {
+                detectHorizontalDragGestures(
+                    onDragStart = { change(valueAt(it.x, size.width.toFloat())) }
+                ) { c, _ ->
+                    c.consume()
+                    change(valueAt(c.position.x, size.width.toFloat()))
+                }
+            }
+    ) {
+        val cy = size.height / 2
+        val trackH = 14.dp.toPx()
+        val corner = CornerRadius(trackH / 2, trackH / 2)
+        val cx = thumbR + (size.width - 2 * thumbR) * fraction
+        // 막대 전체 → 지나온 쪽
+        drawRoundRect(inactive, Offset(0f, cy - trackH / 2), Size(size.width, trackH), corner)
+        drawRoundRect(on, Offset(0f, cy - trackH / 2), Size(cx + trackH / 2, trackH), corner)
+        // 칸 표시 (작은 점)
+        if (steps > 0) {
+            val dot = 1.6.dp.toPx()
+            for (i in 0..steps + 1) {
+                val x = thumbR + (size.width - 2 * thumbR) * i / (steps + 1)
+                if (kotlin.math.abs(x - cx) < thumbR) continue
+                drawCircle(if (x < cx) card.copy(alpha = 0.5f) else on.copy(alpha = 0.35f), dot, Offset(x, cy))
+            }
+        }
+        // 손잡이: 글자색 테두리 + 카드색 속
+        drawCircle(on, thumbR, Offset(cx, cy))
+        drawCircle(card, thumbR - 2.5.dp.toPx(), Offset(cx, cy))
     }
 }
 
@@ -422,7 +508,7 @@ fun OneUiChip(text: String, selected: Boolean, selectedColor: Color, onClick: ()
     val buzz = rememberHaptic()
     Box(
         Modifier.clip(RoundedCornerShape(20.dp))
-            .background(if (selected) selectedColor else colorResource(R.color.expanded_surface))
+            .background(if (selected) selectedColor else colorResource(R.color.oneui_background))
             .clickable {
                 buzz(Haptics.Kind.Tick)
                 onClick()
@@ -437,5 +523,139 @@ fun OneUiChip(text: String, selected: Boolean, selectedColor: Color, onClick: ()
             color = if (selected) Color.White else colorResource(R.color.glass_on_surface),
             maxLines = 1
         )
+    }
+}
+
+/**
+ * One UI 9 입력 팝업 — 화면 아래(키보드 바로 위)에 뜨는 둥근 카드.
+ * 밑줄 입력칸 + 오른쪽 아래 글자 수 + "취소 | 저장" 글자 버튼.
+ * 값이 처음과 같으면 저장 버튼이 흐려진다.
+ */
+@Composable
+fun OneUiInputDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    title: String? = null,
+    subtitle: String? = null,
+    placeholder: String = "텍스트 입력",
+    maxLength: Int = 30
+) {
+    val on = colorResource(R.color.glass_on_surface)
+    val secondary = colorResource(R.color.search_secondary)
+    var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    val focus = remember { FocusRequester() }
+    val changed = field.text.trim() != initial.trim()
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        // 바깥(빈 곳)을 누르면 닫힌다
+        Box(
+            Modifier.fillMaxSize()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                    onClick = onDismiss)
+                .imePadding()
+                .padding(start = 10.dp, end = 10.dp, bottom = maxOf(nav, 10.dp) + 8.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(colorResource(R.color.oneui_card))
+                    // 카드 안을 누를 때는 닫히지 않게
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .padding(top = 28.dp, bottom = 10.dp)
+            ) {
+                if (title != null) {
+                    Text(title, modifier = Modifier.padding(horizontal = 28.dp),
+                        fontSize = 19.sp, fontWeight = FontWeight.Bold, color = on)
+                }
+                if (subtitle != null) {
+                    Text(subtitle, modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 4.dp),
+                        fontSize = 14.sp, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                BasicTextField(
+                    value = field,
+                    onValueChange = { if (it.text.length <= maxLength) field = it },
+                    singleLine = true,
+                    textStyle = LocalTextStyle.current.copy(fontSize = 17.sp, lineHeight = 22.sp, color = on),
+                    cursorBrush = SolidColor(colorResource(R.color.app_accent)),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (changed) onSave(field.text.trim()) }),
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(start = 28.dp, end = 28.dp,
+                            top = if (title != null || subtitle != null) 20.dp else 0.dp)
+                        .focusRequester(focus),
+                    decorationBox = { inner ->
+                        Column {
+                            Box(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                                if (field.text.isEmpty()) {
+                                    Text(placeholder, fontSize = 17.sp, color = secondary,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                inner()
+                            }
+                            Box(Modifier.fillMaxWidth().height(2.dp).background(colorResource(R.color.oneui_on)))
+                        }
+                    }
+                )
+                Text(
+                    "${field.text.length}/$maxLength",
+                    modifier = Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 10.dp),
+                    fontSize = 13.sp, color = secondary, textAlign = TextAlign.End
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DialogTextButton("취소", Modifier.weight(1f), enabled = true, onClick = onDismiss)
+                    Box(Modifier.width(1.dp).height(20.dp).background(colorResource(R.color.oneui_divider)))
+                    DialogTextButton("저장", Modifier.weight(1f), enabled = changed) { onSave(field.text.trim()) }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+@Composable
+private fun DialogTextButton(text: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier.height(52.dp).clip(RoundedCornerShape(26.dp)).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            color = colorResource(R.color.glass_on_surface).copy(alpha = if (enabled) 1f else 0.35f))
+    }
+}
+
+/** 음량처럼 고르는 줄 — 제목 아래에 (작은 스피커) 슬라이더 (큰 스피커) */
+@Composable
+fun OneUiVolumeSliderRow(
+    title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    enabled: Boolean = true
+) {
+    val tint = colorResource(R.color.search_secondary)
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = OneUi.rowPaddingH, vertical = 14.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+    ) {
+        Text(title, fontSize = OneUi.rowTitle, color = colorResource(R.color.glass_on_surface))
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_volume_low), null, tint = tint, modifier = Modifier.size(22.dp))
+            OneUiSlider(
+                value = value,
+                range = 0f..1f,
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                onValueChange = { if (enabled) onValueChange(it) }
+            )
+            Icon(painterResource(R.drawable.ic_volume_high), null, tint = tint, modifier = Modifier.size(22.dp))
+        }
     }
 }

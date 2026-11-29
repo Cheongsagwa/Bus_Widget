@@ -15,12 +15,13 @@ import com.cheon.ccbuswidget.R
 
 @Composable
 fun CcBusTheme(content: @Composable () -> Unit) {
-    // 강조색은 res/values/colors.xml 의 app_accent
+    // 강조색은 colors.xml 의 app_accent (라이트 검정 / 다크 흰색), 그 위 글자는 app_on_accent
     val accent = colorResource(R.color.app_accent)
+    val onAccent = colorResource(R.color.app_on_accent)
     val colorScheme = if (isSystemInDarkTheme()) {
-        darkColorScheme(primary = accent)
+        darkColorScheme(primary = accent, onPrimary = onAccent)
     } else {
-        lightColorScheme(primary = accent)
+        lightColorScheme(primary = accent, onPrimary = onAccent)
     }
 
     // 삼성 기기에서는 시스템 글꼴(One UI Sans)을 쓴다. 없으면 기본 글꼴.
