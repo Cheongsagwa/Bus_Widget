@@ -100,6 +100,9 @@ object AppUpdater {
     suspend fun downloadAndInstall(context: Context, release: Release, onProgress: (Float) -> Unit) =
         withContext(Dispatchers.IO) {
             val installer = context.packageManager.packageInstaller
+            // 전에 끝나지 않은 설치 세션(다운로드 중 앱 종료 · 확인 창 닫음 등)을 먼저 정리한다.
+            // 안 지우면 기기에 쌓여 '최대 세션을 초과했습니다(30/30)' 로 설치가 막힌다.
+            installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

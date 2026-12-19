@@ -49,15 +49,41 @@ object TagoApi {
     private const val ROUTE_SERVICE = "$BASE/BusRouteInfoInqireService"
     private const val LOCATION_SERVICE = "$BASE/BusLcInfoInqireService"
 
-    class ApiException(message: String) : Exception(message)
+    /** [busy] = 한도 · 붐빔처럼 잠시 뒤 다시 하면 되는 실패 */
+    class ApiException(message: String, val busy: Boolean = false) : Exception(message)
+
+    /**
+     * 화면에 보여 줄 문구 — 서버 원문(영문 코드 등)은 보이지 않고 세 가지로만 나눈다.
+     * 원문은 개발 빌드 logcat(TagoApi)에 남긴다.
+     */
+    fun userMessage(e: Throwable, fallback: String): String {
+        if (com.cheon.ccbuswidget.BuildConfig.DEBUG) android.util.Log.w("TagoApi", "${e.javaClass.simpleName}: ${e.message}")
+        return when {
+            e is java.io.IOException -> "인터넷 연결을 확인해 주세요"
+            e is ApiException && e.busy -> BUSY
+            else -> fallback
+        }
+    }
+
+    private const val BUSY = "버스 정보 서버가 붐벼요. 잠시 뒤 다시 시도해 주세요."
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            // 쉬는 연결을 오래 붙잡아 두지 않는다 — 서버가 열린 연결 수를 '세션'으로 센다
+            .connectionPool(okhttp3.ConnectionPool(MAX_PARALLEL, 20, TimeUnit.SECONDS))
             .build()
     }
+
+    /**
+     * 공공데이터포털은 서비스키 하나로 동시에 열 수 있는 세션이 30개로 정해져 있다.
+     * 위젯 · 앱 화면 · 알람 · 정류장 목록 미리 받기가 한꺼번에 부르면 넘쳐서
+     * '최대 세션을 초과했습니다(30/30)' 가 왔다 → 동시에 나가는 요청 수를 묶는다.
+     */
+    private const val MAX_PARALLEL = 4
+    private val gate = java.util.concurrent.Semaphore(MAX_PARALLEL, true)
 
     private const val MINUTE = 60_000L
     private const val DAY = 24 * 60 * MINUTE
@@ -522,15 +548,71 @@ object TagoApi {
     private fun String.toHttpUrlOrThrow(): HttpUrl =
         this.toHttpUrlOrNull() ?: throw ApiException("잘못된 주소: $this")
 
+    /**
+     * 동기화 서버가 있으면 TAGO 를 서버를 거쳐 부른다 (sync-server/src/tago.js).
+     * 서버가 같은 요청을 묶고 잠깐 기억해서, 모든 사용자가 나눠 쓰는 키의 동시 연결(최대 30)을 덜 잡는다.
+     * 서버에 닿지 못하면 TAGO 를 직접 부른다.
+     */
+    private val proxyBase: HttpUrl? by lazy {
+        com.cheon.ccbuswidget.BuildConfig.SYNC_URL.trim().trimEnd('/').takeIf { it.isNotBlank() }
+            ?.let { "$it/tago/".toHttpUrlOrNull() }
+    }
+
+    private fun viaProxy(url: HttpUrl): HttpUrl? {
+        val base = proxyBase ?: return null
+        val segs = url.pathSegments // [1613000, 서비스, 오퍼레이션]
+        if (url.host != "apis.data.go.kr" || segs.size != 3) return null
+        val b = base.newBuilder().addPathSegment(segs[1]).addPathSegment(segs[2])
+        for (i in 0 until url.querySize) {
+            val name = url.queryParameterName(i)
+            if (name != "serviceKey") b.addQueryParameter(name, url.queryParameterValue(i))
+        }
+        return b.build()
+    }
+
     private fun get(url: HttpUrl): String {
+        viaProxy(url)?.let { proxied ->
+            try {
+                return fetch(proxied)
+            } catch (e: java.io.IOException) {
+                // 서버에 닿지 못함 → 직접
+            } catch (e: ProxyDown) {
+                // 서버 자체 오류 → 직접
+            }
+        }
+        return fetch(url)
+    }
+
+    /** 중계 서버가 TAGO 답이 아닌 자기 오류를 냈을 때 */
+    private class ProxyDown : Exception()
+
+    private fun fetch(url: HttpUrl): String {
+        val proxied = url.host != "apis.data.go.kr"
         val request = Request.Builder().url(url).header("Accept", "application/json").build()
-        client.newCall(request).execute().use { res ->
-            val body = res.body.string()
-            if (!res.isSuccessful) {
-                throw ApiException("서버 오류 (HTTP ${res.code})")
+        // 다른 사용자 · 기기가 같은 키를 쓰는 등으로 그래도 넘치면 잠깐 쉬고 한 번만 다시 묻는다
+        repeat(2) { attempt ->
+            val body = withGate {
+                client.newCall(request).execute().use { res ->
+                    val text = res.body.string()
+                    if (!res.isSuccessful) {
+                        if (proxied && (res.code >= 500 || res.code == 404)) throw ProxyDown()
+                        throw ApiException("서버 오류 (HTTP ${res.code})", busy = res.code == 429 || res.code >= 500)
+                    }
+                    text
+                }
+            }
+            if (attempt == 0 && body.contains("최대 세션")) {
+                Thread.sleep(1_000)
+                return@repeat
             }
             return body
         }
+        throw ApiException(BUSY, busy = true)
+    }
+
+    private inline fun <T> withGate(block: () -> T): T {
+        gate.acquire()
+        try { return block() } finally { gate.release() }
     }
 
     /** response.body.items.item 을 JSONObject 리스트로 변환 */
@@ -539,7 +621,10 @@ object TagoApi {
         if (text.isEmpty()) return emptyList()
 
         // 인증 실패 등은 JSON 요청이어도 XML 로 돌아오는 경우가 있다.
-        if (text.startsWith("<")) throw ApiException(parseXmlError(text))
+        if (text.startsWith("<")) {
+            val msg = parseXmlError(text)
+            throw ApiException(msg, busy = text.contains("LIMITED_NUMBER_OF_SERVICE_REQUESTS"))
+        }
 
         val root = try {
             JSONObject(text)
@@ -551,7 +636,9 @@ object TagoApi {
         val header = response.optJSONObject("header")
         val code = header?.optString("resultCode")
         if (code != null && code.isNotBlank() && code != "00" && code != "0") {
-            throw ApiException(header.optString("resultMsg").ifBlank { "API 오류 ($code)" })
+            val msg = header.optString("resultMsg").ifBlank { "API 오류 ($code)" }
+            // 22: 호출 한도 · '최대 세션' : 동시 연결 한도
+            throw ApiException(msg, busy = code == "22" || msg.contains("최대 세션"))
         }
 
         val bodyObj = response.opt("body")

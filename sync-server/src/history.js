@@ -166,7 +166,10 @@ export async function collect(env, nowMs = Date.now()) {
     return;
   }
   const { results } = await db.prepare("SELECT DISTINCT route FROM watch").all();
-  await Promise.all(results.map((r) => collectRoute(db, key, r.route, nowMs).catch(() => {})));
+  // 노선을 하나씩 — 같은 키를 앱 사용자들과 나눠 쓰므로 동시 연결(최대 30)을 많이 잡지 않는다
+  for (const r of results) {
+    await collectRoute(db, key, r.route, nowMs).catch(() => {});
+  }
 }
 
 async function collectRoute(db, key, route, nowMs) {

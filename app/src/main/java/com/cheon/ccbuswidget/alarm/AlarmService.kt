@@ -154,6 +154,8 @@ class AlarmService : Service() {
             }
             is AlightTracker.Step.Left -> step.stops
         }
+        // 멀면 위치를 드문드문 받는다 — 2정류장 전 알림 전에 충분히 촘촘해지도록 4정류장 이하면 원래 간격
+        locationFeed?.setFar(left > 4)
         update(alarm, left)
         if (left <= 0) {
             alert(alarm, "${alarm.stopName} 도착", "지금 내리세요")

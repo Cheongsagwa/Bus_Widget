@@ -75,6 +75,7 @@ import com.cheon.ccbuswidget.feature.account.AccountActivity
 import com.cheon.ccbuswidget.feature.settings.SettingsActivity
 import com.cheon.ccbuswidget.feature.trip.TripFavoriteActivity
 import com.cheon.ccbuswidget.ui.theme.Tokens
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -356,7 +357,8 @@ internal fun MapScreen(
                     }
             }
         } catch (e: Exception) {
-            error = e.message ?: "도착 정보를 불러오지 못했습니다"
+            // 이미 보고 있던 정보가 있으면 그대로 둔다 — 위 'HH:mm 기준' 이 언제 정보인지 알려 준다
+            if (rows.isEmpty() && e !is CancellationException) error = TagoApi.userMessage(e, "도착 정보를 불러오지 못했습니다")
         }
         loading = false
     }
@@ -366,22 +368,26 @@ internal fun MapScreen(
         routeLoading = true
         try {
             // 경로 · 노선 정보(캐시됨)와 버스 위치(실시간)를 동시에 부른다
-            kotlinx.coroutines.coroutineScope {
+            val busesFetched = kotlinx.coroutines.coroutineScope {
                 val stopsJob = if (withStops) async { TagoApi.routeStops(apiKey, cityCode, routeId) } else null
                 val detailJob = if (withStops) async {
                     runCatching { TagoApi.routeDetail(apiKey, cityCode, routeId) }.getOrNull()
                 } else null
                 val busesJob = async {
-                    runCatching { TagoApi.busLocations(apiKey, cityCode, routeId, fresh) }.getOrDefault(emptyList())
+                    // 못 받으면 보던 버스 위치를 그대로 둔다 (오프라인)
+                    runCatching { TagoApi.busLocations(apiKey, cityCode, routeId, fresh) }.getOrNull()
                 }
                 stopsJob?.let { routeStops = it.await() }
                 detailJob?.let { routeDetail = it.await() }
-                buses = busesJob.await()
+                val fetched = busesJob.await()
+                // 새 노선을 여는데 못 받았으면 비운다 (앞 노선 버스가 남지 않게)
+                if (fetched != null) buses = fetched else if (withStops) buses = emptyList()
+                fetched != null
             }
-            updatedAt = timeFormat.format(Date())
+            if (busesFetched) updatedAt = timeFormat.format(Date())
             routeError = if (routeStops.isEmpty()) "노선 경로 정보를 불러오지 못했습니다" else null
         } catch (e: Exception) {
-            routeError = e.message ?: "노선 정보를 불러오지 못했습니다"
+            if (routeStops.isEmpty() && e !is CancellationException) routeError = TagoApi.userMessage(e, "노선 정보를 불러오지 못했습니다")
         }
         routeLoading = false
     }

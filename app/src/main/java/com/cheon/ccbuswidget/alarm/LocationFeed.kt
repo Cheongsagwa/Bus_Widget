@@ -30,6 +30,11 @@ class LocationFeed(private val context: Context, private val onLocation: (Locati
     private val lm: LocationManager? = context.getSystemService(LocationManager::class.java)
     private var listener: LocationListener? = null
     private var pollJob: Job? = null
+    private var providers: List<String> = emptyList()
+    /** 마지막으로 위치가 들어온 시각 — 구독이 잘 오고 있으면 직접 받아 오기를 건너뛴다 */
+    @Volatile private var lastAt = 0L
+    /** 내릴 정류장이 멀면 간격을 늘린다 (배터리) */
+    @Volatile private var far = false
 
     /** 시작. 위치 서비스를 못 쓰면 false */
     @SuppressLint("MissingPermission")
@@ -37,7 +42,7 @@ class LocationFeed(private val context: Context, private val onLocation: (Locati
         val lm = lm ?: return false
         // 람다로 만들면 안드로이드 10 이하에서 onStatusChanged 등이 없어 죽는다 — 모두 구현한다
         val l = object : LocationListener {
-            override fun onLocationChanged(location: Location) = onLocation(location)
+            override fun onLocationChanged(location: Location) = deliver(location)
             @Deprecated("API 29 이하 호환")
             @Suppress("OVERRIDE_DEPRECATION")
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
@@ -45,29 +50,54 @@ class LocationFeed(private val context: Context, private val onLocation: (Locati
             override fun onProviderDisabled(provider: String) = Unit
         }
         listener = l
-        val providers = buildList {
+        providers = buildList {
             if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
             add(LocationManager.GPS_PROVIDER)
             add(LocationManager.NETWORK_PROVIDER)
         }.filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
-        for (provider in providers) {
-            runCatching {
-                lm.requestLocationUpdates(provider, INTERVAL_MS, MIN_DISTANCE_M, l, Looper.getMainLooper())
-            }
-        }
+        subscribe(lm, l)
         pollJob = scope.launch {
             while (true) {
-                for (provider in providers) {
-                    val loc = currentLocation(lm, provider)
-                    if (loc != null) {
-                        onLocation(loc)
-                        break
+                val poll = if (far) FAR_POLL_MS else POLL_MS
+                // 구독으로 위치가 잘 들어오고 있으면 따로 받지 않는다 (안전장치일 뿐)
+                if (System.currentTimeMillis() - lastAt >= poll) {
+                    for (provider in providers) {
+                        val loc = currentLocation(lm, provider)
+                        if (loc != null) {
+                            deliver(loc)
+                            break
+                        }
                     }
                 }
-                delay(POLL_MS.milliseconds)
+                delay(poll.milliseconds)
             }
         }
         return true
+    }
+
+    /** 내릴 정류장까지 멀면 true — 위치 간격을 늘린다. 바뀔 때만 다시 구독한다 */
+    fun setFar(value: Boolean) {
+        if (far == value) return
+        far = value
+        val lm = lm ?: return
+        val l = listener ?: return
+        runCatching { lm.removeUpdates(l) }
+        subscribe(lm, l)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun subscribe(lm: LocationManager, l: LocationListener) {
+        val interval = if (far) FAR_INTERVAL_MS else INTERVAL_MS
+        for (provider in providers) {
+            runCatching {
+                lm.requestLocationUpdates(provider, interval, MIN_DISTANCE_M, l, Looper.getMainLooper())
+            }
+        }
+    }
+
+    private fun deliver(location: Location) {
+        lastAt = System.currentTimeMillis()
+        onLocation(location)
     }
 
     fun stop() {
@@ -98,5 +128,8 @@ class LocationFeed(private val context: Context, private val onLocation: (Locati
         private const val INTERVAL_MS = 5_000L
         /** 위치를 직접 받아 오는 간격 (구독이 멈췄을 때의 안전장치) */
         private const val POLL_MS = 10_000L
+        /** 내릴 정류장까지 멀 때 (5정류장 넘게 남음) */
+        private const val FAR_INTERVAL_MS = 20_000L
+        private const val FAR_POLL_MS = 30_000L
     }
 }

@@ -107,7 +107,14 @@ object WidgetRenderer {
             // 여기서 그리면 '오래됨' 가림막과 새로고침 아이콘이 한 번 더 떴다.
             throw e
         } catch (e: Exception) {
-            setMessage(views, e.message ?: "도착 정보를 불러오지 못했습니다")
+            // 전에 받은 정보가 있으면(오프라인 · 서버 붐빔) 그대로 두고 '오래됨' 가림막만 —
+            // 머리줄의 갱신 시각이 언제 정보인지 알려 주고, 누르면 다시 시도한다
+            if (WidgetStore.getLastUpdated(context, appWidgetId) > 0L) {
+                TagoApi.userMessage(e, "")
+                showOverlay(context, appWidgetId, config, Overlay.STALE)
+                return
+            }
+            setMessage(views, TagoApi.userMessage(e, "도착 정보를 불러오지 못했습니다"))
             // 실패 안내가 가림막에 덮이지 않게 걷는다 (다시 시도는 머리줄 새로고침 버튼)
             applyOverlay(context, views, appWidgetId, lightText(context, appWidgetId, config), Overlay.NONE)
         }

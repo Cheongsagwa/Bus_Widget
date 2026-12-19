@@ -38,6 +38,23 @@
 - 배포됨 (2026-11-06): D1 `ccbus-history` 생성 · schema.sql 적용 · secret TAGO_KEY 등록. 새벽 1~5시는 수집을 쉰다. 확인: `npx wrangler d1 execute ccbus-history --remote --command "SELECT COUNT(*) FROM arrival"`.
 - 테스트: `node sync-server/test/history.test.mjs`, `node sync-server/test/worker.test.mjs` (가짜 D1 = node:sqlite).
 
+## TAGO 중계 · 동시 연결 한도 (sync-server/src/tago.js · TagoApi.get)
+- 공공데이터포털은 서비스키 하나당 동시 연결 30개. 키를 앱 사용자 모두와 서버 수집 작업이 나눠 쓴다 → 넘치면 resultMsg '최대 세션을 초과했습니다(30/30)'.
+- 앱은 sync.url 이 있으면 `/tago/<서비스>/<오퍼레이션>` 으로 부르고(서비스키 빼고), 서버가 키를 붙인다. 같은 요청은 한 번만 묻고 실시간 10초 · 그 외 1시간 기억한다 — Worker 메모리 + Cloudflare 캐시(caches.default, workers.dev 에서도 동작 확인. 인스턴스가 여러 개라 메모리만으론 거의 안 맞았다). 서버에 못 닿거나 서버가 404/5xx 면 앱이 직접 부른다 — 그래서 앱 내장 키는 아직 뺄 수 없다.
+- 새 오퍼레이션을 쓰면 tago.js 의 ALLOWED 에 넣을 것 (없으면 404 → 앱이 직접 부름).
+- 앱 안에서도 TAGO 동시 요청 4개 · 쉬는 연결 20초. 수집 작업(history.js)은 노선을 하나씩 부른다.
+- 설치 세션도 '최대 세션(30)'이 있다(PackageInstaller) — AppUpdater 는 설치 전에 끝나지 않은 자기 세션을 지운다.
+
+- wrangler 로그인은 Bash 도구 쪽에서 안 보인다(다른 설정 위치) → 배포 · tail 은 터미널 패널에서 `npx wrangler deploy`.
+
+## 오류 문구 · 오프라인
+- 화면에는 TagoApi.userMessage 로 세 가지만: 인터넷 연결 · 서버 붐빔 · 화면별 '불러오지 못했습니다'. 원문은 개발 빌드 logcat(TagoApi).
+- 보던 정보가 있으면 실패해도 지우지 않는다: 정류장 창은 'HH:mm 기준'이 그대로, 위젯은 '오래됨' 가림막.
+- 시청 BIS 실패는 화면에 안 보이고 TAGO 값으로 돌아간다 — 개발 빌드에서 `adb logcat -s ChuncheonBis` 로 확인.
+
+## 하차 알람 위치 간격 (LocationFeed)
+- 5정류장 이상 남으면 20초(직접 받기 30초), 4정류장 이하면 5초(10초). 직접 받기는 구독으로 위치가 안 들어올 때만.
+
 ## 앱 안 업데이트 (update/AppUpdater.kt)
 - GitHub Releases 의 latest 를 본다 (api.github.com, 공개 저장소라 토큰 없음 · IP당 시간 60회 — 앱은 켤 때 6시간에 한 번 + 설정 화면 열 때).
 - 릴리스 규칙: 태그 `v<version.properties 의 version>`, 배포용 키로 서명한 폰 APK 첨부. 파일 이름에 wear/워치 가 들어간 첨부는 건너뛴다. 태그가 지금 버전보다 커야 뜬다 → 올리기 전에 version.properties 를 올릴 것.

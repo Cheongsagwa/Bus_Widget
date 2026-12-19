@@ -152,7 +152,7 @@ private fun ConfigureScreen(appWidgetId: Int, onBack: () -> Unit, onSaved: () ->
                     .distinctBy { it.routeNo }
             }
         } catch (e: Exception) {
-            error = e.message
+            error = TagoApi.userMessage(e, "노선 목록을 불러오지 못했습니다")
             emptyList()
         }
         loadingRoutes = false
@@ -166,7 +166,7 @@ private fun ConfigureScreen(appWidgetId: Int, onBack: () -> Unit, onSaved: () ->
             results = try {
                 TagoApi.searchStops(WidgetStore.getApiKey(context), WidgetStore.getCityCode(context), query.trim())
             } catch (e: Exception) {
-                error = e.message
+                error = TagoApi.userMessage(e, "정류장을 찾지 못했습니다")
                 emptyList()
             }
             if (error == null && results.isEmpty()) error = "검색 결과가 없습니다"

@@ -8,6 +8,7 @@
  *   PUT    /favorites   → 저장 (본문: {stops, routes, trips, order, history})
  *   DELETE /favorites   → 저장된 즐겨찾기 삭제 (계정 연결 해제 시)
  *   GET    /history?route=…&node=…  → 그 정류장의 어제 · 그저께 · 3일 전 도착 시각 (로그인 필요 없음, history.js)
+ *   GET    /tago/<서비스>/<오퍼레이션>?…  → TAGO 버스 API 중계 (서비스키는 서버가 붙임, tago.js)
  *
  * 1분마다 예약 작업이 즐겨찾기한 춘천 노선의 도착 시각을 모은다 (history.js).
  *
@@ -15,6 +16,7 @@
  */
 
 import { collect, history, syncWatch, clearWatch } from "./history.js";
+import { proxy } from "./tago.js";
 
 const EMPTY = { stops: [], routes: [], trips: [], order: [], history: [], updatedAt: 0 };
 const MAX_BODY = 100_000; // 즐겨찾기 JSON 최대 크기 (넉넉하게 100KB)
@@ -27,6 +29,9 @@ export default {
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/tago/") && request.method === "GET") {
+      return proxy(env, url);
+    }
     if (url.pathname === "/history" && request.method === "GET") {
       const r = await history(env, url.searchParams);
       return json(r.body, r.status);

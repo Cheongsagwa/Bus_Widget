@@ -1,5 +1,7 @@
 package com.cheon.ccbuswidget.data.api
 
+import android.util.Log
+import com.cheon.ccbuswidget.BuildConfig
 import com.cheon.ccbuswidget.data.model.BusArrival
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -48,7 +50,8 @@ object ChuncheonBis {
                 async {
                     // 춘천 노선(CCB…)만
                     if (!routeId.startsWith("CCB")) return@async list
-                    val buses = runCatching { buses(digits(routeId) ?: "", fresh) }.getOrNull()
+                    val buses = runCatching { buses(digits(routeId) ?: "", fresh) }
+                        .onFailure { logFailure("buses $routeId", it) }.getOrNull()
                         ?: return@async list
                     val here = buses.mapNotNull { preds -> preds.firstOrNull { it.stationId == stationId } }
                         .sortedBy { it.minutes }
@@ -137,7 +140,15 @@ object ChuncheonBis {
                 }
             }
             points.takeIf { it.size >= 2 }
-        }.getOrNull()?.also { synchronized(pathCache) { pathCache[id] = it } }
+        }.onFailure { logFailure("route path $routeId", it) }.getOrNull()?.also { synchronized(pathCache) { pathCache[id] = it } }
+    }
+
+    /**
+     * 시청 BIS 는 공개 API 가 아니라 주소가 바뀌면 조용히 TAGO 값으로 돌아간다 — 정확도가 떨어져도 모른다.
+     * 개발 빌드에서만 실패를 남긴다: adb logcat -s ChuncheonBis
+     */
+    private fun logFailure(what: String, e: Throwable) {
+        if (BuildConfig.DEBUG) Log.w("ChuncheonBis", "$what 실패: ${e.javaClass.simpleName} ${e.message}")
     }
 
     private fun digits(id: String): String? = id.filter { it.isDigit() }.takeIf { it.isNotEmpty() }
