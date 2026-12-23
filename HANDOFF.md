@@ -64,5 +64,9 @@
 - '출처를 알 수 없는 앱' 권한은 서명으로 없앨 수 없다(설치하는 앱에 주는 권한). 처음 한 번 허용하면 끝. 안드로이드 12+ 는 USER_ACTION_NOT_REQUIRED 로 확인 창 없이 설치를 요청한다 — 기기가 거절하면 확인 창(InstallResultReceiver 가 띄움).
 - 워치 앱은 이 방법으로 업데이트되지 않는다.
 
+## 워치 진동 (wear/AlarmOngoing.alert · WearSync.alert)
+- 진행 상태는 DataClient(워치를 찾을 필요 없음), 진동 알림은 capability `bus_alarm_wear` 로 워치를 찾아 메시지로 보낸다. 배포용 빌드의 리소스 줄이기가 이 이름을 지우면 "진행 중 활동은 뜨는데 진동이 없다" → res/raw/keep.xml 로 지킨다. 확인: `aapt2 dump resources wear-release.apk | grep bus_alarm_wear`.
+- 서비스에서 울리는 진동은 USAGE_ALARM 을 밝혀야 한다 (용도 없는 백그라운드 진동은 시스템이 무시).
+
 ## 버전
 - `version.properties` 하나가 폰·워치 공통 출처. versionCode = major*10000 + minor*100 + patch.

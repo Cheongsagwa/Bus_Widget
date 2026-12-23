@@ -35,8 +35,21 @@ object AlarmOngoing {
             @Suppress("DEPRECATION")
             context.getSystemService(android.os.Vibrator::class.java)
         }
+        val effect = android.os.VibrationEffect.createWaveform(ALERT_TIMINGS, ALERT_AMPLITUDES, -1)
+        // 용도(알람)를 꼭 밝힌다 — 화면이 꺼진 채 서비스에서 울리면 용도 없는 진동은 시스템이 무시한다
         runCatching {
-            vibrator?.vibrate(android.os.VibrationEffect.createWaveform(ALERT_TIMINGS, ALERT_AMPLITUDES, -1))
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                vibrator?.vibrate(
+                    effect,
+                    android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(
+                    effect,
+                    android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build()
+                )
+            }
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
