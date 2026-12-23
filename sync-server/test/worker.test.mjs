@@ -20,7 +20,7 @@ const HISTORY = { prepare: (q) => stmt(q), batch: async (list) => { for (const s
 let ord = 3;
 globalThis.fetch = async (u) => {
   u = String(u);
-  const body = (item) => new Response(JSON.stringify({ response: { body: { items: { item } } } }));
+  const body = (item) => new Response(JSON.stringify({ response: { header: { resultCode: "00" }, body: { items: { item } } } }));
   if (u.includes("getRouteAcctoThrghSttnList")) return body([1, 2, 3, 4, 5, 6].map((n) => ({ nodeid: "CCB" + n, nodeord: n })));
   if (u.includes("getRouteAcctoBusLcList")) return body({ vehicleno: "강원70자1234", nodeord: ord });
   throw new Error("unexpected " + u);

@@ -3,6 +3,7 @@ package com.cheon.ccbuswidget.data.api
 import android.util.Log
 import com.cheon.ccbuswidget.BuildConfig
 import com.cheon.ccbuswidget.data.model.BusArrival
+import com.cheon.ccbuswidget.data.model.BusRoute
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -64,6 +65,37 @@ object ChuncheonBis {
             }.awaitAll()
         }
         return refined.flatten().sortedBy { it.arrTimeSec }
+    }
+
+    /**
+     * TAGO 가 막혔을 때 — 정류장을 지나는 노선들의 버스 예측만으로 도착 정보를 만든다.
+     * 춘천 노선이 없거나 하나도 못 받으면 null.
+     */
+    suspend fun arrivals(nodeId: String, routes: List<BusRoute>, fresh: Boolean): List<BusArrival>? {
+        val stationId = digits(nodeId) ?: return null
+        val city = routes.filter { it.routeId.startsWith("CCB") }
+        if (city.isEmpty()) return null
+        val perRoute = coroutineScope {
+            city.map { r ->
+                async(Dispatchers.IO) {
+                    runCatching { buses(digits(r.routeId) ?: "", fresh) }
+                        .onFailure { logFailure("buses ${r.routeId}", it) }.getOrNull()
+                        ?.mapNotNull { preds -> preds.firstOrNull { it.stationId == stationId } }
+                        ?.map { p ->
+                            BusArrival(
+                                routeId = r.routeId,
+                                routeNo = r.routeNo,
+                                routeType = r.routeType,
+                                arrTimeSec = p.minutes * 60,
+                                prevStationCount = p.stopsLeft,
+                                vehicleType = null
+                            )
+                        }
+                }
+            }.awaitAll()
+        }
+        if (perRoute.all { it == null }) return null
+        return perRoute.filterNotNull().flatten().sortedBy { it.arrTimeSec }
     }
 
     private fun buses(routeId: String, fresh: Boolean): List<List<Predict>> {

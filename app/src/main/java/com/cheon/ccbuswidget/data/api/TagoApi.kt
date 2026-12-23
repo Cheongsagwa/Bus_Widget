@@ -12,6 +12,8 @@ import com.cheon.ccbuswidget.data.model.RouteDetail
 import com.cheon.ccbuswidget.data.model.RouteStop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -78,9 +80,9 @@ object TagoApi {
     }
 
     /**
-     * 공공데이터포털은 서비스키 하나로 동시에 열 수 있는 세션이 30개로 정해져 있다.
-     * 위젯 · 앱 화면 · 알람 · 정류장 목록 미리 받기가 한꺼번에 부르면 넘쳐서
-     * '최대 세션을 초과했습니다(30/30)' 가 왔다 → 동시에 나가는 요청 수를 묶는다.
+     * TAGO 서버는 자기 연결 30개가 차면 5초쯤 기다리다 '가용한 세션이 존재하지 않습니다. (30/30)'(코드 99)을 준다.
+     * 우리 키만의 한도가 아니라 우리가 안 불러도 난다 → 앱에서 없앨 수는 없고, 보태지 않도록 동시 요청만 묶는다.
+     * 막혔을 때의 대비는 [arrivals](시청 BIS) · [cachedItems](지난 저장분).
      */
     private const val MAX_PARALLEL = 4
     private val gate = java.util.concurrent.Semaphore(MAX_PARALLEL, true)
@@ -205,6 +207,26 @@ object TagoApi {
         /** true 면 잠깐 저장해 둔 결과를 쓰지 않고 서버에서 새로 받는다 (새로고침 버튼) */
         fresh: Boolean = false
     ): List<BusArrival> = withContext(Dispatchers.IO) {
+        // 기다림을 끊을 수 있게 따로 돌린다 (늦게 온 답은 메모리에 남아 다음 요청이 쓴다)
+        val tago = background.async { runCatching { tagoArrivals(serviceKey, cityCode, nodeId, fresh, retry = false) } }
+        // 춘천 노선은 시청 BIS 의 정류장별 도착 예정(10초마다 갱신)으로 더 정확하게 바꾼다
+        withTimeoutOrNull(TAGO_WAIT_MS) { tago.await() }?.getOrNull()
+            ?.let { return@withContext ChuncheonBis.refine(nodeId, it, fresh) }
+
+        // TAGO 가 막혔거나 느림 → 시청 BIS 만으로 만든다
+        val routes = runCatching { routesOfStop(serviceKey, cityCode, nodeId) }.getOrDefault(emptyList())
+        ChuncheonBis.arrivals(nodeId, routes, fresh)?.let { return@withContext it }
+
+        val list = tago.await().getOrElse { tagoArrivals(serviceKey, cityCode, nodeId, fresh, retry = true) }
+        ChuncheonBis.refine(nodeId, list, fresh)
+    }
+
+    /** TAGO 답을 이만큼 기다려 보고 시청 BIS 로 넘어간다 (보통 1초 안팎, 막히면 5초 뒤 오류) */
+    private const val TAGO_WAIT_MS = 2_500L
+
+    private fun tagoArrivals(
+        serviceKey: String, cityCode: String, nodeId: String, fresh: Boolean, retry: Boolean
+    ): List<BusArrival> {
         val url = urlBuilder("$ARRIVAL_SERVICE/getSttnAcctoArvlPrearngeInfoList", serviceKey)
             .addQueryParameter("cityCode", cityCode)
             .addQueryParameter("nodeId", nodeId)
@@ -213,7 +235,7 @@ object TagoApi {
             .addQueryParameter("pageNo", "1")
             .build()
 
-        realtimeItems(url, fresh).mapNotNull { o ->
+        return realtimeItems(url, fresh, retry).mapNotNull { o ->
             val no = o.optString("routeno").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             BusArrival(
                 routeId = o.optString("routeid"),
@@ -225,8 +247,6 @@ object TagoApi {
             )
         }.filter { it.arrTimeSec >= 0 }
             .sortedBy { it.arrTimeSec }
-            // 춘천 노선은 시청 BIS 의 정류장별 도착 예정(10초마다 갱신)으로 더 정확하게 바꾼다
-            .let { ChuncheonBis.refine(nodeId, it, fresh) }
     }
 
     /** 노선이 지나는 정류소 전체 목록 (순번 순) */
@@ -492,8 +512,17 @@ object TagoApi {
         val file = cacheDir?.let { File(it, sha1(key)) }
         val fromDisk = file?.takeIf { it.exists() && now - it.lastModified() < ttlMs }
             ?.let { f -> runCatching { f.readText() }.getOrNull()?.takeIf { it.isNotBlank() }?.let { f.lastModified() to it } }
-        val (savedAt, body) = fromDisk ?: (now to get(url))
-        val list = items(body)
+        val (savedAt, body, list) = if (fromDisk != null) {
+            Triple(fromDisk.first, fromDisk.second, items(fromDisk.second))
+        } else try {
+            val fetched = get(url)
+            Triple(now, fetched, items(fetched))
+        } catch (e: Exception) {
+            // 새로 못 받으면 기간이 지난 저장분이라도 쓴다 (노선 · 정류장은 거의 안 바뀐다)
+            val old = file?.let { f -> runCatching { items(f.readText()) }.getOrNull() }
+            if (old.isNullOrEmpty()) throw e
+            return old
+        }
         if (fromDisk == null) file?.let { runCatching { it.writeText(body) } }
         if (body.length <= MEMORY_CACHE_MAX_CHARS) synchronized(memoryCache) { memoryCache[key] = savedAt to list }
         return list
@@ -506,13 +535,13 @@ object TagoApi {
      * 실시간 응답은 디스크에 두지 않고 메모리에만 [REALTIME_TTL] 동안 둔다.
      * 위젯 · 앱 화면 · 승하차 알람이 같은 정류장을 거의 동시에 물을 때 서버를 한 번만 부른다.
      */
-    private fun realtimeItems(url: HttpUrl, fresh: Boolean = false): List<JSONObject> {
+    private fun realtimeItems(url: HttpUrl, fresh: Boolean = false, retry: Boolean = true): List<JSONObject> {
         val key = url.newBuilder().removeAllQueryParameters("serviceKey").build().toString()
         val now = System.currentTimeMillis()
         if (!fresh) synchronized(memoryCache) {
             memoryCache[key]?.let { (savedAt, list) -> if (now - savedAt < REALTIME_TTL) return list }
         }
-        val list = items(get(url))
+        val list = items(get(url, retry))
         synchronized(memoryCache) { memoryCache[key] = now to list }
         return list
     }
@@ -570,26 +599,28 @@ object TagoApi {
         return b.build()
     }
 
-    private fun get(url: HttpUrl): String {
+    private val SESSION_FULL = Regex("\"resultMsg\"\\s*:\\s*\"[^\"]*세션")
+
+    /** [retry]: 서버 연결이 꽉 찼을 때 한 번 더 물을지 (한 번에 5초쯤 걸린다) */
+    private fun get(url: HttpUrl, retry: Boolean = true): String {
         viaProxy(url)?.let { proxied ->
             try {
-                return fetch(proxied)
+                return fetch(proxied, retry)
             } catch (e: java.io.IOException) {
                 // 서버에 닿지 못함 → 직접
             } catch (e: ProxyDown) {
                 // 서버 자체 오류 → 직접
             }
         }
-        return fetch(url)
+        return fetch(url, retry)
     }
 
     /** 중계 서버가 TAGO 답이 아닌 자기 오류를 냈을 때 */
     private class ProxyDown : Exception()
 
-    private fun fetch(url: HttpUrl): String {
+    private fun fetch(url: HttpUrl, retry: Boolean): String {
         val proxied = url.host != "apis.data.go.kr"
         val request = Request.Builder().url(url).header("Accept", "application/json").build()
-        // 다른 사용자 · 기기가 같은 키를 쓰는 등으로 그래도 넘치면 잠깐 쉬고 한 번만 다시 묻는다
         repeat(2) { attempt ->
             val body = withGate {
                 client.newCall(request).execute().use { res ->
@@ -601,11 +632,9 @@ object TagoApi {
                     text
                 }
             }
-            if (attempt == 0 && body.contains("최대 세션")) {
-                Thread.sleep(1_000)
-                return@repeat
-            }
-            return body
+            if (!SESSION_FULL.containsMatchIn(body)) return body
+            if (!retry) throw ApiException(BUSY, busy = true)
+            if (attempt == 0) Thread.sleep(500)
         }
         throw ApiException(BUSY, busy = true)
     }
@@ -637,8 +666,8 @@ object TagoApi {
         val code = header?.optString("resultCode")
         if (code != null && code.isNotBlank() && code != "00" && code != "0") {
             val msg = header.optString("resultMsg").ifBlank { "API 오류 ($code)" }
-            // 22: 호출 한도 · '최대 세션' : 동시 연결 한도
-            throw ApiException(msg, busy = code == "22" || msg.contains("최대 세션"))
+            // 22: 호출 한도 · '세션': TAGO 서버 연결이 꽉 참
+            throw ApiException(msg, busy = code == "22" || msg.contains("세션"))
         }
 
         val bodyObj = response.opt("body")

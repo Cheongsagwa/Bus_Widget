@@ -39,11 +39,14 @@
 - 테스트: `node sync-server/test/history.test.mjs`, `node sync-server/test/worker.test.mjs` (가짜 D1 = node:sqlite).
 
 ## TAGO 중계 · 동시 연결 한도 (sync-server/src/tago.js · TagoApi.get)
-- 공공데이터포털은 서비스키 하나당 동시 연결 30개. 키를 앱 사용자 모두와 서버 수집 작업이 나눠 쓴다 → 넘치면 resultMsg '최대 세션을 초과했습니다(30/30)'.
+- TAGO 서버는 자기 연결 30개가 차면 5초쯤 기다리다 HTTP 200 + 코드 99 '가용한 세션이 존재하지 않습니다. (30/30)' 을 준다. 처음엔 우리 키의 한도로 봤지만 아니다 — 직접 · 한 번에 하나씩 불러도 난다(2026-12-23 측정, 몰릴 때 약 18%). 우리가 없앨 수 없다.
+- 그래서 도착 정보는 TAGO 가 2.5초 안에 답하지 않거나 실패하면 시청 BIS 만으로 만든다 (TagoApi.arrivals → ChuncheonBis.arrivals, 정류장 경유 노선마다 한 번씩 · 15개 노선 0.2초). 춘천 노선만 된다.
+- 노선 · 정류장 목록은 새로 못 받으면 기간 지난 저장분을 쓴다 (cachedItems).
+- 수집 작업은 코드 99 를 '버스 없음'으로 읽으면 직전 위치가 지워진다 → 오류로 던져 그 분은 건너뛴다.
 - 앱은 sync.url 이 있으면 `/tago/<서비스>/<오퍼레이션>` 으로 부르고(서비스키 빼고), 서버가 키를 붙인다. 같은 요청은 한 번만 묻고 실시간 10초 · 그 외 1시간 기억한다 — Worker 메모리 + Cloudflare 캐시(caches.default, workers.dev 에서도 동작 확인. 인스턴스가 여러 개라 메모리만으론 거의 안 맞았다). 서버에 못 닿거나 서버가 404/5xx 면 앱이 직접 부른다 — 그래서 앱 내장 키는 아직 뺄 수 없다.
 - 새 오퍼레이션을 쓰면 tago.js 의 ALLOWED 에 넣을 것 (없으면 404 → 앱이 직접 부름).
 - 앱 안에서도 TAGO 동시 요청 4개 · 쉬는 연결 20초. 수집 작업(history.js)은 노선을 하나씩 부른다.
-- 설치 세션도 '최대 세션(30)'이 있다(PackageInstaller) — AppUpdater 는 설치 전에 끝나지 않은 자기 세션을 지운다.
+- AppUpdater 는 설치 전에 끝나지 않은 자기 세션을 지운다.
 
 - wrangler 로그인은 Bash 도구 쪽에서 안 보인다(다른 설정 위치) → 배포 · tail 은 터미널 패널에서 `npx wrangler deploy`.
 

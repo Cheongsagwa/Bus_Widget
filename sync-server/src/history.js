@@ -114,6 +114,9 @@ async function items(u) {
   const res = await fetch(u, { headers: { Accept: "application/json" } });
   if (!res.ok) throw new Error("HTTP " + res.status);
   const body = await res.json();
+  // 연결이 꽉 차면(코드 99) 200 으로 오류가 온다 — '버스 없음'으로 보면 직전 위치가 지워져 기록이 끊긴다
+  const code = body && body.response && body.response.header && body.response.header.resultCode;
+  if (code !== "00" && code !== "0") throw new Error("TAGO " + code);
   const it = body && body.response && body.response.body && body.response.body.items;
   const item = it && it.item;
   if (!item) return [];
@@ -166,7 +169,7 @@ export async function collect(env, nowMs = Date.now()) {
     return;
   }
   const { results } = await db.prepare("SELECT DISTINCT route FROM watch").all();
-  // 노선을 하나씩 — 같은 키를 앱 사용자들과 나눠 쓰므로 동시 연결(최대 30)을 많이 잡지 않는다
+  // 노선을 하나씩 — TAGO 서버의 연결(30개)이 자주 꽉 차므로 한꺼번에 부르지 않는다
   for (const r of results) {
     await collectRoute(db, key, r.route, nowMs).catch(() => {});
   }
